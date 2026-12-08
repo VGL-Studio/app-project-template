@@ -37,6 +37,10 @@ expect() {
 # RUNNER_TESTS=skip with RUNNER_ADR=ADR-NNNN skips the tests of this file that check the real workflows against
 # ADR-0042: the app checks its own workflows in scripts/tests/app.sh.
 export RUNNERS_APP_CONF="$work/no-runners-app.conf"
+# scripts/device-scenarios-app.conf: an app's own budget of the emulator scenarios (docs/ops/test-sessions.md,
+# section 5). The tests below read another file through DEVICE_SCENARIOS_APP_CONF, none by default, so they behave as
+# in the template in every app.
+export DEVICE_SCENARIOS_APP_CONF="$work/no-device-scenarios-app.conf"
 # The same reading as read_runners_conf of scripts/wait-run.sh: change both together.
 read_runners_conf() { # <file>; prints its "KEY=value" lines (nothing when there is no file), or "ERROR <why>", exit 1
   local LC_ALL=C file="$1" n=0 line key value pattern seen=" " out=""
@@ -6762,7 +6766,10 @@ setup_check() { # <codes> [args...]; prints the exit code, keeps the output in $
   rm -f "$work/setup/calls"
   local code=0
   # SETUP_CHECK_APP_CHECKS=none: an app's own scripts/setup-check-app.sh stays out of these tests (scripts/tests/app.sh).
+  # The app's own list of required files (docs/ops/required-assets-app.txt) is replaced by $SETUP_APP_ASSETS, none by
+  # default.
   PATH="$work/setup-bin:$PATH" SETUP_FAKE="$work/setup" SETUP_CHECK_ASSETS_LIST="$work/setup/assets.txt" \
+    SETUP_CHECK_APP_ASSETS_LIST="${SETUP_APP_ASSETS:-$work/setup/no-app-assets.txt}" \
     SETUP_CHECK_ASSETS_BASE_URL="$base" SETUP_CHECK_PACKAGE=com.demo GITHUB_ACTIONS='' SETUP_CHECK_RETRY_SECONDS=0 \
     SETUP_CHECK_APP_CHECKS="${SETUP_APP_CHECKS:-none}" \
     scripts/setup-check.sh "$@" > "$work/setup.out" 2>&1 || code=$?
@@ -6774,6 +6781,14 @@ expect "setup-check: every file there and DNS fine passes" 0 "$(setup_check "$al
 expect "setup-check: checks each listed file" 2 "$(grep -c '^ok   - https://demo.example.com/test/v1/' "$work/setup.out")"
 expect "setup-check: a missing R2 file stops" 1 "$(setup_check "${base}test/v1/a.txt 200\n")"
 expect "setup-check: names the missing file" 1 "$(grep -c "^LỖI - ${base}test/v1/b.txt trả '404'" "$work/setup.out")"
+# An app lists its own required files in docs/ops/required-assets-app.txt; the template's list is checked as well.
+printf 'app/v1/extra.json  # file of the app\n\n' > "$work/setup/app-assets.txt"
+expect "setup-check: also checks the app's own list of required files" "0 3" \
+  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "$all_files${base}app/v1/extra.json 200\n") $(grep -c '^ok   - https://demo.example.com/' "$work/setup.out")"
+expect "setup-check: a missing file of the app's own list stops" "1 1" \
+  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "$all_files") $(grep -c "^LỖI - ${base}app/v1/extra.json trả '404'" "$work/setup.out")"
+expect "setup-check: the template's list is still checked next to the app's" "1 1" \
+  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "${base}test/v1/a.txt 200\n${base}app/v1/extra.json 200\n") $(grep -c "^LỖI - ${base}test/v1/b.txt trả '404'" "$work/setup.out")"
 echo 8.8.8.8 > "$work/setup/dns-broken"
 expect "setup-check: a host 8.8.8.8 cannot resolve stops" 1 "$(setup_check "$all_files")"
 expect "setup-check: names the resolver" 1 "$(grep -c 'không phân giải được qua 8.8.8.8' "$work/setup.out")"
@@ -7081,6 +7096,41 @@ expect "device-scenario: a hanging adb fails the file within its deadline" "0 1 
 
 expect "device-scenario: files beyond the budget are skipped" "0 2 yes" \
   "$(ds_run "home.xml" "$ds_fixtures/scenarios/[of]*.txt" DEVICE_SCENARIOS_BUDGET=0 | head -n 1) $(ds_count 'result=bỏ qua (hết thời gian)') $([[ "$(ds_count '^shell wm size reset$' "$ds_calls")" -ge 1 ]] && echo yes || echo no)"
+
+# The budget of a run: DEVICE_SCENARIOS_BUDGET, else the app's scripts/device-scenarios-app.conf (another file through
+# DEVICE_SCENARIOS_APP_CONF), else 600 seconds. A wrong value is named and nothing runs.
+ds_budget() { # [VAR=value ...]; prints the exit code, keeps the output in $work/ds-budget.out
+  local code=0
+  env "$@" python3 -I scripts/device-scenario.py budget > "$work/ds-budget.out" 2>&1 || code=$?
+  echo "$code"
+}
+mkdir -p "$work/dsconf"
+printf '%s\n' '# emulator scenarios of the app' '' 'DEVICE_SCENARIOS_BUDGET=1600' > "$work/dsconf/1600.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1' > "$work/dsconf/1.conf"
+printf '%s\n' '# budget' 'DEVICE_SCENARIOS_BUDGET=1600s' > "$work/dsconf/bad-value.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=0' > "$work/dsconf/zero.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIO_ADB_TIMEOUT=60' > "$work/dsconf/unknown.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIOS_BUDGET=1700' > "$work/dsconf/twice.conf"
+expect "device-scenario: the budget is 600 seconds when the app has no file" "0 600" \
+  "$(ds_budget) $(cat "$work/ds-budget.out")"
+expect "device-scenario: the app's file sets the budget" "0 1600" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(cat "$work/ds-budget.out")"
+expect "device-scenario: DEVICE_SCENARIOS_BUDGET wins over the app's file" "0 900" \
+  "$(ds_budget DEVICE_SCENARIOS_BUDGET=900 DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(cat "$work/ds-budget.out")"
+expect "device-scenario: a wrong value in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf") $(grep -c 'dòng 2: giá trị của DEVICE_SCENARIOS_BUDGET sai dạng' "$work/ds-budget.out" || true)"
+expect "device-scenario: a budget of 0 in the app's file is refused" 1 \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/zero.conf")"
+expect "device-scenario: an unknown key in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/unknown.conf") $(grep -c 'dòng 2: khóa lạ DEVICE_SCENARIO_ADB_TIMEOUT' "$work/ds-budget.out" || true)"
+expect "device-scenario: a key written twice in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/twice.conf") $(grep -c 'dòng 2: DEVICE_SCENARIOS_BUDGET ghi hai lần' "$work/ds-budget.out" || true)"
+expect "device-scenario: a wrong DEVICE_SCENARIOS_BUDGET is named, not replaced by the app's file" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_BUDGET=10m DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(grep -c 'DEVICE_SCENARIOS_BUDGET=10m' "$work/ds-budget.out" || true)"
+expect "device-scenario: run uses the budget of the app's file" "0 2" \
+  "$(ds_run "home.xml" "$ds_fixtures/scenarios/[of]*.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1.conf") $(ds_count 'result=bỏ qua (hết thời gian)')"
+expect "device-scenario: run with a wrong budget stops before any adb command" "1 0 1" \
+  "$(ds_run "home.xml" "$ds_fixtures/scenarios/ok.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf") $(grep -c . "$ds_calls" || true) $(grep -c 'DEVICE_SCENARIOS_BUDGET sai dạng' "$work/ds.out" || true)"
 
 ds_reset_calls() { # how many of the reset commands the last run sent
   local n=0 pattern
@@ -7575,6 +7625,32 @@ runner_session="$(newest_session)"
 session /dev/null stop > /dev/null
 expect "device-session: a runner error does not stop scenarios" "0 1" \
   "$(joined "$runner_code" "$(grep -c '^plan runner_error' "$runner_session/scenarios.txt" || true)")"
+
+# scenarios gives the runner the budget it resolved (DEVICE_SCENARIOS_BUDGET, else the app's file, else 600), the same
+# number its outer timeout uses; a wrong value stops scenarios before the first step.
+printf '%s\n' '#!/usr/bin/env bash' 'echo "budget=${DEVICE_SCENARIOS_BUDGET:-unset}" >> "$BUDGET_SEEN"' \
+  > "$work/bin/budget-runner"
+chmod +x "$work/bin/budget-runner"
+budget_scenarios() { # settings as assignments before the call; prints the exit code, what the runner saw and whether
+  # the monkey step ran; keeps the output of scenarios in $work/budget-session.out
+  local code dir
+  rm -f "$work/budget-seen.txt"
+  session "$fixtures/logcat-clean.txt" start ci > /dev/null
+  code="$(BUDGET_SEEN="$work/budget-seen.txt" DEVICE_SCENARIO_CMD="$work/bin/budget-runner" \
+    session /dev/null scenarios --yes)"
+  cp "$work/session.out" "$work/budget-session.out"
+  dir="$(newest_session)"
+  session /dev/null stop > /dev/null
+  echo "$code $(cat "$work/budget-seen.txt" 2> /dev/null || echo none) monkey=$({ cat "$dir/scenarios.txt" 2> /dev/null || true; } | grep -c '^monkey ' || true)"
+}
+expect "device-session: scenarios gives the runner 600 seconds when the app has no file" "0 budget=600 monkey=1" \
+  "$(budget_scenarios)"
+expect "device-session: scenarios gives the runner the budget of the app's file" "0 budget=1600 monkey=1" \
+  "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
+expect "device-session: DEVICE_SCENARIOS_BUDGET wins over the app's file" "0 budget=900 monkey=1" \
+  "$(DEVICE_SCENARIOS_BUDGET=900 DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
+expect "device-session: a wrong budget stops scenarios before the first step" "1 none monkey=0 1" \
+  "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf" budget_scenarios) $(grep -c 'DEVICE_SCENARIOS_BUDGET sai dạng' "$work/budget-session.out" || true)"
 unset DEVICE_SESSION_SLEEP FAKE_ADB_CALLS DEVICE_SCENARIO_POLL FAKE_ADB_STATE_DIR FAKE_ADB_RUNTIME_PERMISSIONS
 
 # app-explore: the guard refuses taps that would open an ad or start a purchase (docs/ops/clone-study.md).
