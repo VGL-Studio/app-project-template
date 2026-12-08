@@ -254,6 +254,9 @@ fun BottomAdBarScaffold(
  * it draws (the native small with `is_show_native_bottom`, the banner otherwise, from AdMob or AppLovin MAX). Null
  * until the switch is known; false without an ads controller (tests, previews). Reads only: it loads and reports
  * nothing. A screen that keeps the room of the bar before the bar is built reads this; [placement] is native small.
+ * It reads the gate of the bar only, so it differs from the bar in two cases: on a screen where an [AdSlot] banner
+ * holds the anchored turn the bar does not show, yet this is true (MC-12); when consent is withdrawn after the banner
+ * of the bar got an ad, the bar keeps its frame and room, yet this is false (B-06).
  */
 @Composable
 fun rememberBottomAdBarAllowed(placement: AdPlacement): Boolean? {

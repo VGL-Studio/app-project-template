@@ -63,9 +63,13 @@ fun NativeAdCell(
 
 /**
  * Whether a [NativeAdCell] of [placement] would get an ad now: ads allowed and a free ad in its pool, read every 500 ms
- * while allowed; false with no ads controller. Read only: it creates no pool and claims nothing, so a screen that lays
- * out its own pages (a pager) adds the page of the cell only when it would show an ad. Other formats are an
- * [IllegalArgumentException], as for [NativeAdCell].
+ * while allowed; false with no ads controller. It creates no pool and claims nothing, so a screen that lays out its
+ * own pages (a pager) adds the page of the cell only when it would show an ad; each read may refill the pool as a grid
+ * does ([AdsController.poolHasFreeAd]): expired ads are dropped and, when the pool is idle and not full, one request
+ * is sent, with its load events. Read it once when building the pages and keep the count, as for
+ * [rememberNativeFullScreenStepReady]: the cell of a page just added takes the last free ad, so this turns false, and
+ * pages added or removed on the live value flicker. Other formats are an [IllegalArgumentException], as for
+ * [NativeAdCell].
  */
 @Composable
 fun rememberNativeAdCellReady(placement: AdPlacement): Boolean {
