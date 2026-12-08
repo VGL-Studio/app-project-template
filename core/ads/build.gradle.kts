@@ -16,6 +16,14 @@ extensions.configure<RoborazziExtension> {
     outputDir.set(layout.projectDirectory.dir("src/test/screenshots"))
 }
 
+// Over 2000 tests run in one test JVM, the controller builds a preload slot for every placement the app declares, and
+// the screenshot tests draw full-screen bitmaps: the default heap of 512 MB runs out (OutOfMemoryError in the
+// screenshot tests on CI, Java 17) once an app declares its own placements. 2 GB is what an app with 22 placements
+// needed; the heap is a ceiling, the test JVM takes only what it uses.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
+}
+
 dependencies {
     implementation(project(":core:analytics"))
     implementation(project(":core:config"))

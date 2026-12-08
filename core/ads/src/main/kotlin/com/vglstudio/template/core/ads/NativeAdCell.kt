@@ -61,6 +61,20 @@ fun NativeAdCell(
     )
 }
 
+/**
+ * Whether a [NativeAdCell] of [placement] would get an ad now: ads allowed and a free ad in its pool, read every 500 ms
+ * while allowed; false with no ads controller. Read only: it creates no pool and claims nothing, so a screen that lays
+ * out its own pages (a pager) adds the page of the cell only when it would show an ad. Other formats are an
+ * [IllegalArgumentException], as for [NativeAdCell].
+ */
+@Composable
+fun rememberNativeAdCellReady(placement: AdPlacement): Boolean {
+    requireCellFormat(placement.format)
+    val ads = LocalAdsController.current ?: return false
+    val allowed = ads.rememberStepAllowed(placement)
+    return rememberStepReady(allowed) { ads.poolHasFreeAd(placement) }
+}
+
 /** The size a cell of [format] is drawn at: card or medium; other formats do not go in a cell. */
 internal fun requireCellFormat(format: AdFormat): NativeAdSize = when (format) {
     AdFormat.NATIVE_IN_COLLECTION -> NativeAdSize.CARD

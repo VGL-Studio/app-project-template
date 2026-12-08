@@ -249,6 +249,44 @@ fun BottomAdBarScaffold(
     )
 }
 
+/**
+ * Whether the bottom bar of [placement] may show now: consent, its switch `is_show_<code>`, and an ad unit for the slot
+ * it draws (the native small with `is_show_native_bottom`, the banner otherwise, from AdMob or AppLovin MAX). Null
+ * until the switch is known; false without an ads controller (tests, previews). Reads only: it loads and reports
+ * nothing. A screen that keeps the room of the bar before the bar is built reads this; [placement] is native small.
+ */
+@Composable
+fun rememberBottomAdBarAllowed(placement: AdPlacement): Boolean? {
+    require(placement.format == AdFormat.NATIVE_SMALL) {
+        "${placement.key} is ${placement.format}: a bottom bar placement is native small"
+    }
+    val ads = LocalAdsController.current ?: return false
+    val canRequestAds by ads.canRequestAds.collectAsStateWithLifecycle()
+    // Null until the first value of `is_show_<code>`, as for the bar itself (MC-12).
+    val enabled by remember(placement) { ads.isEnabled(placement) }.collectAsStateWithLifecycle(initialValue = null)
+    val flags by ads.globalFlags.collectAsStateWithLifecycle()
+    val order by ads.mediationOrder.collectAsStateWithLifecycle()
+    val nativeSlot = flags.showNativeBottom
+    // Only the units of the slot the bar draws are asked, so a missing unit of the other slot logs nothing.
+    val units = remember(placement, nativeSlot) {
+        if (nativeSlot) {
+            BottomSlotUnits(admob = ads.unitId(placement, AdFormat.NATIVE_SMALL), max = null)
+        } else {
+            BottomSlotUnits(admob = ads.unitId(placement, AdFormat.BANNER), max = ads.maxUnitId(AdFormat.BANNER))
+        }
+    }
+    val on = enabled ?: return null
+    return if (nativeSlot) {
+        nativeSlotAllowed(canRequestAds, on, units.admob)
+    } else {
+        bottomAdBarAllowed(canRequestAds, on) &&
+            bannerPlatforms(AdFormat.BANNER, order, units.admob, units.max).isNotEmpty()
+    }
+}
+
+/** The ad units of the bottom slot of a bar: AdMob's, and the banner of AppLovin MAX (none for the native slot). */
+private class BottomSlotUnits(val admob: String?, val max: String?)
+
 /** What the bar of [placement] shows now, read from [ads]; nothing without a controller (tests, previews). */
 private class BottomAdBarState(val choice: BottomAdBarChoice, val expandAfterSeconds: Long)
 
