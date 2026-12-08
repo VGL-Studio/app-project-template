@@ -7,6 +7,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -105,6 +110,31 @@ class BottomAdBarAllowedTest {
     fun noUnit_false() {
         show(controller(unitIds = AdUnitIds { null }))
         assertEquals(false, last())
+    }
+
+    @Test
+    fun switchNotKnownYet_null_thenFollowsSwitch() {
+        // The switch of the placement has given no value yet; the other flags are known.
+        val switchKnown = MutableStateFlow(false)
+        val defaults = DefaultAdsFlags(settings)
+        val flags = object : AdsFlags by defaults {
+            @OptIn(ExperimentalCoroutinesApi::class)
+            override fun placementEnabled(placement: AdPlacement): Flow<Boolean> =
+                switchKnown.filter { it }.flatMapLatest { defaults.placementEnabled(placement) }
+        }
+        val controller = testAdsController(context = application, flags = flags).also {
+            it.start(application, AppActivityFilter { true })
+            idle()
+            it.openConsentGateForTest()
+            idle()
+        }
+        show(controller)
+        // Not false: a screen keeps the room of the bar undecided until the switch is known (MC-12).
+        assertEquals(listOf<Boolean?>(null), values.distinct())
+
+        switchKnown.value = true
+        settle()
+        assertEquals(true, last())
     }
 
     @Test

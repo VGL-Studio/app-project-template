@@ -1,5 +1,6 @@
 package com.vglstudio.template.core.ads
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,11 +8,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,25 +29,30 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vglstudio.template.core.logging.RecordingAppLogger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
  * The native cell of a grid, a list or a pager page (plan T-028, MC-07, KB-21): card or medium by format, one ad per
  * cell, hidden or a static placeholder when the pool is exhausted, and the opportunity of P-07 (viewed only once the
- * page of a pager settled). A cell with no ad polls its pool for ever, so no test waits for idle while one does: a
- * finite fake flow, or a stopped clock moved by a fixed time (L-048).
+ * page of a pager settled), and [rememberNativeAdCellReady] on the real controller. A cell with no ad polls its pool
+ * for ever, so no test waits for idle while one does: a finite fake flow, or a stopped clock moved by a fixed time
+ * (L-048).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -266,6 +274,142 @@ class NativeAdCellTest {
         assertEquals(null, ready)
     }
 
+    // ---- rememberNativeAdCellReady with the real controller and a fake loader ----
+
+    private val looper = shadowOf(Looper.getMainLooper())
+    private val loader = FakeNativeAdLoader()
+    private val settings = FakeRemoteSettings().apply { set(AdsSettings.placementEnabled(CELL_PLACEMENT), true) }
+    private var cellReady: Boolean? = null
+
+    private fun cellController(): AdsController = testAdsController(
+        flags = DefaultAdsFlags(settings),
+        logger = logger,
+    ).also {
+        it.nativeLoaderForTest = loader
+        it.openConsentGateForTest()
+        it.setAppForegroundForTest(true)
+        it.markSdkReadyForTest()
+    }
+
+    private fun cellFrame() {
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    /** One read of the pool: the read interval and a frame. */
+    private fun cellPoll() {
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeBy(PoolCellPolicy.RETRY_MILLIS + READ_FRAME_MILLIS)
+    }
+
+    /** The screen reads [rememberNativeAdCellReady] into [cellReady]; no cell of the placement is on it. */
+    private fun setCellReady(controller: AdsController) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAdsController provides controller) {
+                cellReady = rememberNativeAdCellReady(CELL_PLACEMENT)
+            }
+        }
+        repeat(3) {
+            looper.idle()
+            cellFrame()
+        }
+    }
+
+    /** A cell of the placement collects its pool while [block] runs, then leaves and gives its ad back. */
+    private fun withCell(controller: AdsController, block: (List<NativeAdState>) -> Unit) {
+        val cellScope = CoroutineScope(Dispatchers.Main)
+        val states = mutableListOf<NativeAdState>()
+        try {
+            cellScope.launch { controller.pooledCell(CELL_PLACEMENT).collect { states += it } }
+            looper.idle()
+            block(states)
+        } finally {
+            cellScope.cancel()
+            looper.idle()
+        }
+    }
+
+    /** A cell makes the pool and its request and leaves; the ad comes back free and the read turns true. */
+    private fun untilCellReady(controller: AdsController) {
+        withCell(controller) { assertEquals(1, loader.requests.size) }
+        loader.deliver(FakeLoadedNativeAd())
+        looper.idle()
+        cellPoll()
+        assertEquals(true, cellReady)
+    }
+
+    /** Changes the gate with [action]: the read is false within two frames, before the next read of the pool. */
+    private fun closeCellGate(action: () -> Unit) {
+        action()
+        looper.idle()
+        cellFrame()
+        cellFrame()
+        assertEquals(false, cellReady)
+    }
+
+    @Test
+    fun cellReady_withController_readsPoolOfPlacement() {
+        val controller = cellController()
+        setCellReady(controller)
+        // No pool yet.
+        assertEquals(false, cellReady)
+
+        withCell(controller) {
+            assertEquals(1, loader.requests.size)
+            // The request is in flight: no free ad.
+            cellPoll()
+            assertEquals(false, cellReady)
+        }
+
+        // The ad comes after the cell left: it is free, and the next read sees it.
+        loader.deliver(FakeLoadedNativeAd())
+        looper.idle()
+        cellPoll()
+        assertEquals(true, cellReady)
+
+        // A new cell takes the free ad: the next read is false again.
+        withCell(controller) { states ->
+            assertTrue("cell states: $states", states.last() is NativeAdState.Loaded)
+            cellPoll()
+            assertEquals(false, cellReady)
+        }
+    }
+
+    @Test
+    fun cellReady_withController_noCell_makesNoPool() {
+        val controller = cellController()
+        setCellReady(controller)
+        repeat(10) { cellPoll() }
+        assertEquals(false, cellReady)
+        assertFalse(logger.entries.any { it.message == CELL_POOL_CREATED })
+        assertTrue(loader.requests.isEmpty())
+
+        // Control: a cell makes the pool, and the line and the request show.
+        withCell(controller) {
+            assertEquals(1, logger.entries.count { it.message == CELL_POOL_CREATED })
+            assertEquals(1, loader.requests.size)
+        }
+    }
+
+    @Test
+    fun cellReady_withController_consentClosed_falseAtOnce() {
+        val controller = cellController()
+        setCellReady(controller)
+        untilCellReady(controller)
+
+        closeCellGate { controller.closeConsentGateForTest() }
+    }
+
+    @Test
+    fun cellReady_withController_placementKeyOff_falseAtOnce() {
+        val controller = cellController()
+        setCellReady(controller)
+        untilCellReady(controller)
+
+        closeCellGate { settings.set(AdsSettings.placementEnabled(CELL_PLACEMENT), false) }
+    }
+
     /** A pager of [pages] pages, each a cell of [statesOf], with the opportunities of each page in [records]. */
     private fun setPager(
         pages: Int,
@@ -423,6 +567,13 @@ class NativeAdCellTest {
         val PLACEMENT = AdPlacement.GALLERY_NATIVE_MEDIUM
         const val FRAME = 100L
         const val SETTLE = 3_000L
+
+        /** The placement of the readiness tests: a card of a grid, read through its own pool. */
+        val CELL_PLACEMENT = AdPlacement.GALLERY_IN_COLLECTION
+        const val CELL_POOL_CREATED = "Pool native_in_collection created for gallery_in_collection"
+
+        /** Two frames of the test clock, added to the read interval so the read has run. */
+        const val READ_FRAME_MILLIS = 32L
 
         /** The pager of plan T-028, section 4: three pages, one built beyond the viewport. */
         const val PAGER_PAGES = 3
