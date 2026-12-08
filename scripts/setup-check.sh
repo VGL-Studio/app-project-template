@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Checks the parts of an app's setup that otherwise only fail at the end of an auto-run session, or on a
 # tester's phone (app lessons L-002, L-011, L-012, L-027 of camera-pose; template lesson L-059):
-#   1. every file listed in docs/ops/required-assets.txt answers 200 at the staging address on R2 (curl -I);
+#   1. every file listed in docs/ops/required-assets.txt (the template's list) and in docs/ops/required-assets-app.txt
+#      (the app's own list, when the app has it; the template does not) answers 200 at the staging address on R2
+#      (curl -I);
 #   2. the host of that address resolves through 1.1.1.1 and 8.8.8.8, not only through the local resolver: those
 #      resolvers validate DNSSEC, and a zone whose DNSSEC fails there does not resolve on many phones;
 #   3. with --staging: the STAGING_GOOGLE_SERVICES_JSON secret is not the fake file and has the
@@ -34,6 +36,7 @@ esac
 
 # Tests replace the inputs read from the repository.
 assets_list="${SETUP_CHECK_ASSETS_LIST:-docs/ops/required-assets.txt}"
+app_assets_list="${SETUP_CHECK_APP_ASSETS_LIST:-docs/ops/required-assets-app.txt}"
 base_url="${SETUP_CHECK_ASSETS_BASE_URL:-$(grep -E '"ASSETS_BASE_URL", *"\\"https://' app/build.gradle.kts \
   | head -n 1 | grep -oE 'https://[^\\"]+' || true)}"
 package="${SETUP_CHECK_PACKAGE:-$(sed -n 's/^ *applicationId = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)}"
@@ -77,12 +80,9 @@ cdn_hint() { # <url> <code of the plain URL>
   fi
 }
 
-echo "== File bắt buộc trên R2 staging"
-if ! [[ "$base_url" =~ ^https://[^/]+/.*/$|^https://[^/]+/$ ]]; then
-  problem "không đọc được địa chỉ R2 staging (ASSETS_BASE_URL của bản staging trong app/build.gradle.kts)."
-elif [ ! -f "$assets_list" ]; then
-  problem "không có $assets_list (danh sách file R2 bắt buộc)."
-else
+# Checks every path of a list of required files: one path per line, '#' starts a comment.
+check_assets() { # <list file>
+  local line path code
   while IFS= read -r line || [ -n "$line" ]; do
     path="${line%%#*}"
     path="$(echo "$path" | tr -d '[:space:]')"
@@ -93,7 +93,17 @@ else
     else
       problem "${base_url}${path} trả '${code:-không kết nối được}', cần 200. Đưa file lên R2 staging (docs/ops/setup-new-app.md, phần 3).$(cdn_hint "${base_url}${path}" "$code")"
     fi
-  done < "$assets_list"
+  done < "$1"
+}
+
+echo "== File bắt buộc trên R2 staging"
+if ! [[ "$base_url" =~ ^https://[^/]+/.*/$|^https://[^/]+/$ ]]; then
+  problem "không đọc được địa chỉ R2 staging (ASSETS_BASE_URL của bản staging trong app/build.gradle.kts)."
+elif [ ! -f "$assets_list" ]; then
+  problem "không có $assets_list (danh sách file R2 bắt buộc)."
+else
+  check_assets "$assets_list"
+  if [ -f "$app_assets_list" ]; then check_assets "$app_assets_list"; fi
 fi
 
 echo "== Phân giải tên miền file tĩnh qua DNS công cộng"

@@ -53,7 +53,7 @@ App đọc file tĩnh từ một địa chỉ https công khai (ADR-0006, ADR-00
 4. Địa chỉ gốc (kết thúc bằng `/`) chính là tham số `--staging-assets-url` của script tạo app, nằm trong `app/build.gradle.kts`.
 5. Trên Cloudflare, mục **Caching**, **Cache Rules**, thêm một luật cho tên miền đó: **Edge TTL** theo mã trạng thái, `404` giữ khoảng 60 giây. Mặc định Cloudflare giữ phản hồi `404` của R2 tới một năm (`cache-control: max-age=31536000`), nên file tải lên sau một lần app đọc thiếu vẫn trả `404` cho tới khi purge địa chỉ đó. Gặp lỗi này khi chưa có luật thì vào **Caching**, **Purge Cache**, purge đúng địa chỉ của file; gọi địa chỉ kèm tham số (`?x=1`) trả `200` là dấu hiệu cần purge.
 
-Kiểm tra: `scripts/setup-check.sh` in `== Thiết lập: QUA`. Script kiểm mọi file trong `docs/ops/required-assets.txt` trả `200` (`curl -I`) và tên miền phân giải được qua 1.1.1.1 và 8.8.8.8. Chạy trên máy dev, không chạy trong môi trường `claude --cloud` (proxy chặn R2).
+Kiểm tra: `scripts/setup-check.sh` in `== Thiết lập: QUA`. Script kiểm mọi file trong `docs/ops/required-assets.txt` và trong `docs/ops/required-assets-app.txt` (danh sách riêng của app, khi có) trả `200` (`curl -I`) và tên miền phân giải được qua 1.1.1.1 và 8.8.8.8. Chạy trên máy dev, không chạy trong môi trường `claude --cloud` (proxy chặn R2).
 
 Khóa truy cập R2 không đưa vào repo hay GitHub. Bucket production làm tương tự khi phát hành (phần 8).
 

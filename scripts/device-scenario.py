@@ -4,8 +4,9 @@
 Usage:
   scripts/device-scenario.py check <file.txt> ...                 syntax, testTags and strings; no device needed
   scripts/device-scenario.py run --session <dir> --package <id>   run every scenario file, record the result in <dir>
+  scripts/device-scenario.py budget                               print the budget of a run in seconds
 Exit codes: check 0 ok, 1 a problem was found, 2 usage; run 0 (a failing scenario is recorded, not an exit code),
-1 internal error (device-session.sh then writes `plan runner_error`).
+1 internal error or a wrong budget (device-session.sh then writes `plan runner_error`); budget 0 ok, 1 a wrong value.
 
 A scenario file is a list of steps for the staging app. Elements are read with `uiautomator dump` and chosen by
 selectors; a Compose testTag shows as resource-id because the app sets testTagsAsResourceId
@@ -65,7 +66,9 @@ given back and the file runs once more, its result is the one of the second run 
 and fail-1.xml; killed again, or without time for a second run, the step is SKIP and the file skipped
 (FB-20261025-03, plan T-054 of the app).
 
-Deadlines: the whole run has DEVICE_SCENARIOS_BUDGET seconds (default 600); a file has min(its timeout, what is left
+Deadlines: the whole run has DEVICE_SCENARIOS_BUDGET seconds (a whole number; default: DEVICE_SCENARIOS_BUDGET of
+scripts/device-scenarios-app.conf, a file only an app has, else 600; DEVICE_SCENARIOS_APP_CONF (tests) names another
+file; a wrong value is an error, nothing runs); a file has min(its timeout, what is left
 - DEVICE_SCENARIO_RESET_LIMIT - DEVICE_SCENARIO_EVIDENCE_RESERVE (default 20, for the log marker and fail.png));
 every adb call has DEVICE_SCENARIO_ADB_TIMEOUT seconds (default 30, at most what is left of the file). Giving the
 device back takes at most DEVICE_SCENARIO_RESET_LIMIT seconds (default 60, turning the network on included); a file
@@ -504,16 +507,65 @@ def env_seconds(name, default):
     return float(os.environ.get(name, str(default)))
 
 
+DEFAULT_BUDGET = 600
+# Keys of scripts/device-scenarios-app.conf with the form of their value.
+APP_CONF_KEYS = {"DEVICE_SCENARIOS_BUDGET": r"[1-9][0-9]*"}
+
+
+def app_conf():
+    """The values of scripts/device-scenarios-app.conf (DEVICE_SCENARIOS_APP_CONF names another file), {} when there is
+    no file: lines KEY=value, '#' comments and blank lines, only the keys of APP_CONF_KEYS, each once, with plain
+    values. Read, never run. ValueError says what is wrong."""
+    path = os.environ.get("DEVICE_SCENARIOS_APP_CONF") or str(SCRIPTS / "device-scenarios-app.conf")
+    values = {}
+    if not os.path.isfile(path):
+        return values
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"{path}: không đọc được tệp ({error})") from error
+    for number, line in enumerate(lines, 1):
+        line = line.removesuffix("\r")
+        if re.fullmatch(r"[ \t]*(#.*)?", line):
+            continue
+        match = re.fullmatch(r"([A-Z_]+)=(.*)", line)
+        if not match:
+            raise ValueError(f"{path}: dòng {number} không có dạng KHÓA=giá trị")
+        key, value = match.groups()
+        if key not in APP_CONF_KEYS:
+            raise ValueError(f"{path}: dòng {number}: khóa lạ {key} (chỉ nhận {', '.join(APP_CONF_KEYS)})")
+        if not re.fullmatch(APP_CONF_KEYS[key], value, re.ASCII):
+            raise ValueError(f"{path}: dòng {number}: giá trị của {key} sai dạng, cần số giây nguyên dương "
+                             "(docs/ops/test-sessions.md, mục 5)")
+        if key in values:
+            raise ValueError(f"{path}: dòng {number}: {key} ghi hai lần")
+        values[key] = value
+    return values
+
+
+def scenarios_budget():
+    """Seconds for all scenario files of a run: DEVICE_SCENARIOS_BUDGET (a whole number; 0 skips every file), else
+    the one of the app's file, else DEFAULT_BUDGET. An empty variable counts as unset. ValueError says what is
+    wrong: a wrong variable is never replaced by the file or the default."""
+    value = os.environ.get("DEVICE_SCENARIOS_BUDGET", "")
+    if value:
+        if not re.fullmatch(r"[0-9]+", value, re.ASCII):
+            raise ValueError(f"DEVICE_SCENARIOS_BUDGET={value} sai dạng, cần số giây nguyên không âm")
+        return int(value)
+    return int(app_conf().get("DEVICE_SCENARIOS_BUDGET", DEFAULT_BUDGET))
+
+
 def seconds_text(value):
     return f"{value:g}" if float(value).is_integer() else f"{value:.1f}"
 
 
 class Runner:
-    def __init__(self, session, package):
+    def __init__(self, session, package, budget):
         self.session = Path(session)
         self.package = package
         self.started = time.monotonic()
-        self.budget = env_seconds("DEVICE_SCENARIOS_BUDGET", 600)
+        self.budget = budget
         self.adb_timeout = env_seconds("DEVICE_SCENARIO_ADB_TIMEOUT", 30)
         self.poll = env_seconds("DEVICE_SCENARIO_POLL", 1)
         self.settle = env_seconds("DEVICE_SCENARIO_SETTLE", 10)
@@ -1158,12 +1210,24 @@ def main(argv):
         for message in messages:
             print(message)
         return 1 if messages else 0
+    if len(argv) == 2 and argv[1] == "budget":
+        try:
+            print(scenarios_budget())
+        except ValueError as error:
+            print(f"LỖI: {error}.", file=sys.stderr)
+            return 1
+        return 0
     if len(argv) == 6 and argv[1] == "run" and argv[2] == "--session" and argv[4] == "--package":
+        try:
+            budget = scenarios_budget()
+        except ValueError as error:
+            print(f"LỖI: {error}. Không chạy kịch bản nào.", file=sys.stderr)
+            return 1
         files = scenario_files()
         if files:
             signal.signal(signal.SIGTERM, on_sigterm)
             try:
-                Runner(argv[3], argv[5]).run(files)
+                Runner(argv[3], argv[5], budget).run(files)
             except Terminated:
                 Path(argv[3]).mkdir(parents=True, exist_ok=True)
                 with open(Path(argv[3]) / "scenarios.txt", "a", encoding="utf-8") as handle:
@@ -1172,8 +1236,8 @@ def main(argv):
                       file=sys.stderr)
                 return 143
         return 0
-    print("Cách dùng: scripts/device-scenario.py check <tệp.txt>... | run --session <thư mục> --package <gói>",
-          file=sys.stderr)
+    print("Cách dùng: scripts/device-scenario.py check <tệp.txt>... | run --session <thư mục> --package <gói>"
+          " | budget", file=sys.stderr)
     return 2
 
 
