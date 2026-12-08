@@ -570,6 +570,111 @@ class NativeFullScreenTurnsTest {
         turns.close()
         assertNull(turns.view.value)
         assertEquals(1, finishes)
+        assertTrue(logger.entries.none { it.message.startsWith("Native countdown clock behind") })
+    }
+
+    /**
+     * A clock of the code that differs from the virtual time of `delay` (on a device, `elapsedRealtime` against the
+     * uptime of the main thread): it reads 1 ms early exactly when the virtual time is a whole second.
+     */
+    private fun TestScope.clockEarlyAtSecondBoundaries() = MonotonicClock {
+        val t = testScheduler.currentTime
+        if (t > 0 && t % 1_000L == 0L) t - 1 else t
+    }
+
+    /** A clock of the code that runs 0.1% slower than the virtual time of `delay`. */
+    private fun TestScope.clockSlowerThanDelay() = MonotonicClock { testScheduler.currentTime * 999 / 1_000 }
+
+    @Test
+    fun combo_clockEarlyAtBoundaries_countsDownToZero_closes() = runTest {
+        val port = newPort().apply { slot = FakeLoadedNativeAd() }
+        val turns = turnsOf(port, clockEarlyAtSecondBoundaries())
+        turns.afterInter(port)
+        runCurrent()
+        at(1_001)
+        assertEquals(2, turns.view.value!!.secondsLeft)
+        at(2_001)
+        assertEquals(1, turns.view.value!!.secondsLeft)
+        at(3_000)
+        assertFalse(turns.view.value!!.closeEnabled)
+        at(3_001)
+        assertEquals(0, turns.view.value!!.secondsLeft)
+        assertTrue(turns.view.value!!.closeEnabled)
+        turns.close()
+        assertEquals(1, finishes)
+        assertNull(turns.view.value)
+        assertEquals(listOf(AdPlacement.GALLERY_INTERSTITIAL to 3_001L), port.marks)
+        assertTrue(logger.entries.any { it.message == "Native countdown clock behind by 1 ms" })
+    }
+
+    @Test
+    fun combo_clockEarlyAtBoundaries_backClosesAtZero() = runTest {
+        val port = newPort().apply { slot = FakeLoadedNativeAd() }
+        val turns = turnsOf(port, clockEarlyAtSecondBoundaries())
+        turns.afterInter(port)
+        runCurrent()
+        at(3_000)
+        turns.onBack()
+        assertNotNull(turns.view.value)
+        assertEquals(0, finishes)
+        at(3_001)
+        turns.onBack()
+        assertNull(turns.view.value)
+        assertEquals(1, finishes)
+    }
+
+    @Test
+    fun standalone_clockEarlyAtBoundaries_countsDownToZero_backCloses() = runTest {
+        val port = newPort().apply { interGoneAt = null }
+        assertTrue(port.presence.tryBegin(AdPlacement.GALLERY_NATIVE_FULL_SCREEN, 0, 0L))
+        val turns = turnsOf(port, clockEarlyAtSecondBoundaries())
+        val ad = FakeLoadedNativeAd()
+        turns.showStandalone(AdPlacement.GALLERY_NATIVE_FULL_SCREEN, ad, onFinished)
+        at(3_000)
+        turns.onBack()
+        assertEquals(0, finishes)
+        at(3_001)
+        assertEquals(0, turns.view.value!!.secondsLeft)
+        assertTrue(turns.view.value!!.closeEnabled)
+        turns.onBack()
+        assertEquals(1, finishes)
+        assertEquals(listOf(AdPlacement.GALLERY_NATIVE_FULL_SCREEN to 3_001L), port.marks)
+        assertEquals(1, ad.destroyCount)
+        assertFalse(port.presence.showing.value)
+        assertFalse(port.suppressor.suppressed.value)
+    }
+
+    @Test
+    fun combo_clockSlowerThanDelay_fiveSeconds_countsDownToZero_closes() = runTest {
+        val port = newPort().apply {
+            countdownSeconds = 5L
+            slot = FakeLoadedNativeAd()
+        }
+        val turns = turnsOf(port, clockSlowerThanDelay())
+        turns.afterInter(port)
+        runCurrent()
+        at(5_006)
+        assertEquals(0, turns.view.value!!.secondsLeft)
+        assertTrue(turns.view.value!!.closeEnabled)
+        turns.close()
+        assertEquals(1, finishes)
+        assertNull(turns.view.value)
+    }
+
+    @Test
+    fun combo_clockEarlyAtBoundaries_loadFailed_autoClosesAtDeadline() = runTest {
+        val port = newPort()
+        val turns = turnsOf(port, clockEarlyAtSecondBoundaries())
+        turns.afterInter(port)
+        runCurrent()
+        at(1_500)
+        port.deliver(AdPlacement.NATIVE_AFTER_INTER, null)
+        runCurrent()
+        assertTrue(turns.view.value!!.loadFailed)
+        at(3_001)
+        assertEquals(1, finishes)
+        assertNull(turns.view.value)
+        assertEquals(listOf("not_ready" to "idle"), port.opportunities)
     }
 
     @Test

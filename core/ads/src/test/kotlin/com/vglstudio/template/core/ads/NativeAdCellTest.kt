@@ -242,6 +242,30 @@ class NativeAdCellTest {
         assertTrue("expected IllegalArgumentException, got $error", error is IllegalArgumentException)
     }
 
+    @Test
+    fun cellReady_withoutController_isFalse() {
+        var ready: Boolean? = null
+        composeRule.setContent {
+            AdsTestTheme { ready = rememberNativeAdCellReady(AdPlacement.GALLERY_IN_COLLECTION) }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(false, ready)
+    }
+
+    @Test
+    fun cellReady_otherFormat_throws() {
+        var ready: Boolean? = null
+        val error = runCatching {
+            composeRule.setContent {
+                AdsTestTheme { ready = rememberNativeAdCellReady(AdPlacement.SAMPLE_NATIVE_SMALL) }
+            }
+            composeRule.waitForIdle()
+        }.exceptionOrNull()
+        assertTrue("expected IllegalArgumentException, got $error", error is IllegalArgumentException)
+        assertEquals(null, ready)
+    }
+
     /** A pager of [pages] pages, each a cell of [statesOf], with the opportunities of each page in [records]. */
     private fun setPager(
         pages: Int,
