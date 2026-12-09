@@ -29,7 +29,10 @@
 #   DEVICE_SESSION_SLEEP seconds for every wait in `scenarios`; tests set 0 (default: the wait of each step)
 #   DEVICE_SCENARIOS_GLOB   scenario files of the plans; default: feature/*/src/deviceScenarios/*.txt
 #                        app/src/deviceScenarios/*.txt (read by scripts/device-scenario.py)
-#   DEVICE_SCENARIOS_BUDGET seconds for all scenario files of the plans, giving the device back included; default 600
+#   DEVICE_SCENARIOS_BUDGET seconds for all scenario files of the plans, giving the device back included; default:
+#                        DEVICE_SCENARIOS_BUDGET of scripts/device-scenarios-app.conf (only an app has it), else 600.
+#                        `scenarios` resolves it with scripts/device-scenario.py budget, stops on a wrong value and
+#                        gives the runner the number it resolved
 #   DEVICE_SCENARIO_CMD  command that runs them; default: python3 scripts/device-scenario.py
 # Messages are in Vietnamese for the team; comments are in English.
 set -euo pipefail
@@ -209,6 +212,10 @@ cmd_scenarios() {
     --ask-permissions) ask_permissions=1 ;;
     *) fail "không hiểu tùy chọn ${2}. Chỉ có --ask-permissions." ;;
   esac
+  # The budget of the plan files, resolved once before the first step; the runner and its outer timeout get the same
+  # number. The resolver prints what is wrong.
+  local budget
+  budget="$(python3 scripts/device-scenario.py budget)" || exit 1
   need_device
   [[ -f "${STATE_FILE}" ]] || fail "chưa có phiên đang ghi. Chạy scripts/device-session.sh start trước."
   local dir pkg activity i out
@@ -273,9 +280,9 @@ cmd_scenarios() {
     # The runner keeps its per-file resets inside DEVICE_SCENARIOS_BUDGET; the 120 seconds cover its last reset
     # (DEVICE_SCENARIO_RESET_LIMIT, default 60). On SIGTERM it resets within 25 seconds, inside the -k 30 window;
     # a runner that ignores SIGTERM (an adb child stuck in the kernel) is killed 30 seconds later.
-    timeout -k 30 "$((${DEVICE_SCENARIOS_BUDGET:-600} + 120))" ${runner} run --session "${dir}" --package "${pkg}" || runner_status=$?
+    DEVICE_SCENARIOS_BUDGET="${budget}" timeout -k 30 "$((budget + 120))" ${runner} run --session "${dir}" --package "${pkg}" || runner_status=$?
   else
-    ${runner} run --session "${dir}" --package "${pkg}" || runner_status=$?
+    DEVICE_SCENARIOS_BUDGET="${budget}" ${runner} run --session "${dir}" --package "${pkg}" || runner_status=$?
   fi
   if [[ "${runner_status}" -ne 0 ]]; then
     echo "plan runner_error exit=${runner_status}" >> "${dir}/scenarios.txt"

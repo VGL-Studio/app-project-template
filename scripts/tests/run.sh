@@ -37,6 +37,10 @@ expect() {
 # RUNNER_TESTS=skip with RUNNER_ADR=ADR-NNNN skips the tests of this file that check the real workflows against
 # ADR-0042: the app checks its own workflows in scripts/tests/app.sh.
 export RUNNERS_APP_CONF="$work/no-runners-app.conf"
+# scripts/device-scenarios-app.conf: an app's own budget of the emulator scenarios (docs/ops/test-sessions.md,
+# section 5). The tests below read another file through DEVICE_SCENARIOS_APP_CONF, none by default, so they behave as
+# in the template in every app.
+export DEVICE_SCENARIOS_APP_CONF="$work/no-device-scenarios-app.conf"
 # The same reading as read_runners_conf of scripts/wait-run.sh: change both together.
 read_runners_conf() { # <file>; prints its "KEY=value" lines (nothing when there is no file), or "ERROR <why>", exit 1
   local LC_ALL=C file="$1" n=0 line key value pattern seen=" " out=""
@@ -1779,7 +1783,7 @@ expect "playbook: every pattern of the real table is valid" 0 "$(grep -c 'LỖI 
 pb_rows="$(sed -n '/playbook:start/,/playbook:end/p' docs/ops/failure-playbook.md | grep -oE '^\| PB-[0-9]+' | tr -d '| ' | sort)"
 pb_files="$(ls $pb_dir | grep -oE '^PB-[0-9]+' | sort -u)"
 expect "playbook: every row has a log file and every log file a row" "$pb_rows" "$pb_files"
-# Every kind of the table is described for the session, and a bo-qua-loai row says which tasks it skips (ADR-0032, L8).
+# Every kind of the table is described for the session, and a bo-qua-loai row says which tasks it skips (ADR-0051, L8).
 pb_kinds="$(sed -n '/playbook:start/,/playbook:end/p' docs/ops/failure-playbook.md | grep -E '^\| PB-[0-9]+ ' | awk -F' \\| ' '{ print $4 }' | tr -d '`' | sort -u)"
 pb_known="$(grep -m1 '^Cột Mẫu là' docs/ops/failure-playbook.md | sed -nE 's/.*Cột Loại là một trong: ([^.]*)\..*/\1/p' | grep -oE '`[a-z-]+`' | tr -d '`' | sort -u || true)"
 expect "playbook: the kinds sentence lists the kinds (that among them)" yes "$(printf '%s\n' "$pb_known" | grep -qx that && echo yes || echo no)"
@@ -5028,7 +5032,7 @@ row() { printf '| %s | `%s` | x |' "$1" "$2"; }
 plans="$repo/docs/features/demo/plans"
 write_plan "$plans/T-901-a.md" medium draft "$(row Sửa feature/demo/A.kt)"
 expect "plan-check: a correct plan passes" pass "$(plan_check "$plans/T-901-a.md")"
-# --touches: only a row of the file table of section 3.2 counts, never prose (ADR-0032, L8; PB-14).
+# --touches: only a row of the file table of section 3.2 counts, never prose (ADR-0051, L8; PB-14).
 touches() { python3 -I scripts/plan-check.py --touches "$@" > /dev/null 2>&1; echo $?; }
 write_plan "$plans/T-961-a.md" high draft "$(row Sửa .github/workflows/ci.yml)"
 expect "plan-check --touches: a Sửa row under the prefix -> 0" 0 "$(touches .github/workflows/ "$plans/T-961-a.md")"
@@ -7082,6 +7086,43 @@ expect "device-scenario: a hanging adb fails the file within its deadline" "0 1 
 expect "device-scenario: files beyond the budget are skipped" "0 2 yes" \
   "$(ds_run "home.xml" "$ds_fixtures/scenarios/[of]*.txt" DEVICE_SCENARIOS_BUDGET=0 | head -n 1) $(ds_count 'result=bỏ qua (hết thời gian)') $([[ "$(ds_count '^shell wm size reset$' "$ds_calls")" -ge 1 ]] && echo yes || echo no)"
 
+# The budget of a run: DEVICE_SCENARIOS_BUDGET, else the app's scripts/device-scenarios-app.conf (another file through
+# DEVICE_SCENARIOS_APP_CONF), else DEFAULT_BUDGET of scripts/device-scenario.py. A wrong value is named and nothing runs.
+# The default is read from the script, so raising it there (ADR-0051, L1) does not break these tests.
+ds_default_budget="$(sed -n 's/^DEFAULT_BUDGET = \([0-9][0-9]*\)$/\1/p' scripts/device-scenario.py)"
+ds_budget() { # [VAR=value ...]; prints the exit code, keeps the output in $work/ds-budget.out
+  local code=0
+  env "$@" python3 -I scripts/device-scenario.py budget > "$work/ds-budget.out" 2>&1 || code=$?
+  echo "$code"
+}
+mkdir -p "$work/dsconf"
+printf '%s\n' '# emulator scenarios of the app' '' 'DEVICE_SCENARIOS_BUDGET=1600' > "$work/dsconf/1600.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1' > "$work/dsconf/1.conf"
+printf '%s\n' '# budget' 'DEVICE_SCENARIOS_BUDGET=1600s' > "$work/dsconf/bad-value.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=0' > "$work/dsconf/zero.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIO_ADB_TIMEOUT=60' > "$work/dsconf/unknown.conf"
+printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIOS_BUDGET=1700' > "$work/dsconf/twice.conf"
+expect "device-scenario: the budget is the default of the script when the app has no file" "0 ${ds_default_budget:-unset}" \
+  "$(ds_budget) $(cat "$work/ds-budget.out")"
+expect "device-scenario: the app's file sets the budget" "0 1600" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(cat "$work/ds-budget.out")"
+expect "device-scenario: DEVICE_SCENARIOS_BUDGET wins over the app's file" "0 900" \
+  "$(ds_budget DEVICE_SCENARIOS_BUDGET=900 DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(cat "$work/ds-budget.out")"
+expect "device-scenario: a wrong value in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf") $(grep -c 'dòng 2: giá trị của DEVICE_SCENARIOS_BUDGET sai dạng' "$work/ds-budget.out" || true)"
+expect "device-scenario: a budget of 0 in the app's file is refused" 1 \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/zero.conf")"
+expect "device-scenario: an unknown key in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/unknown.conf") $(grep -c 'dòng 2: khóa lạ DEVICE_SCENARIO_ADB_TIMEOUT' "$work/ds-budget.out" || true)"
+expect "device-scenario: a key written twice in the app's file is named" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/twice.conf") $(grep -c 'dòng 2: DEVICE_SCENARIOS_BUDGET ghi hai lần' "$work/ds-budget.out" || true)"
+expect "device-scenario: a wrong DEVICE_SCENARIOS_BUDGET is named, not replaced by the app's file" "1 1" \
+  "$(ds_budget DEVICE_SCENARIOS_BUDGET=10m DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(grep -c 'DEVICE_SCENARIOS_BUDGET=10m' "$work/ds-budget.out" || true)"
+expect "device-scenario: run uses the budget of the app's file" "0 2" \
+  "$(ds_run "home.xml" "$ds_fixtures/scenarios/[of]*.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1.conf") $(ds_count 'result=bỏ qua (hết thời gian)')"
+expect "device-scenario: run with a wrong budget stops before any adb command" "1 0 1" \
+  "$(ds_run "home.xml" "$ds_fixtures/scenarios/ok.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf") $(grep -c . "$ds_calls" || true) $(grep -c 'DEVICE_SCENARIOS_BUDGET sai dạng' "$work/ds.out" || true)"
+
 ds_reset_calls() { # how many of the reset commands the last run sent
   local n=0 pattern
   for pattern in '^shell wm size reset$' '^shell wm density reset$' '^shell cmd uimode night no$' \
@@ -7575,6 +7616,42 @@ runner_session="$(newest_session)"
 session /dev/null stop > /dev/null
 expect "device-session: a runner error does not stop scenarios" "0 1" \
   "$(joined "$runner_code" "$(grep -c '^plan runner_error' "$runner_session/scenarios.txt" || true)")"
+
+# scenarios gives the runner the budget it resolved (DEVICE_SCENARIOS_BUDGET, else the app's file, else DEFAULT_BUDGET), the same
+# number its outer timeout uses; a wrong value stops scenarios before the first step.
+printf '%s\n' '#!/usr/bin/env bash' 'echo "budget=${DEVICE_SCENARIOS_BUDGET:-unset}" >> "$BUDGET_SEEN"' \
+  > "$work/bin/budget-runner"
+chmod +x "$work/bin/budget-runner"
+budget_scenarios() { # settings as assignments before the call; prints the exit code, what the runner saw and whether
+  # the monkey step ran; keeps the output of scenarios in $work/budget-session.out
+  local code dir
+  rm -f "$work/budget-seen.txt"
+  session "$fixtures/logcat-clean.txt" start ci > /dev/null
+  code="$(BUDGET_SEEN="$work/budget-seen.txt" DEVICE_SCENARIO_CMD="$work/bin/budget-runner" \
+    session /dev/null scenarios --yes)"
+  cp "$work/session.out" "$work/budget-session.out"
+  dir="$(newest_session)"
+  session /dev/null stop > /dev/null
+  echo "$code $(cat "$work/budget-seen.txt" 2> /dev/null || echo none) monkey=$({ cat "$dir/scenarios.txt" 2> /dev/null || true; } | grep -c '^monkey ' || true)"
+}
+expect "device-session: scenarios gives the runner the default budget when the app has no file" \
+  "0 budget=${ds_default_budget:-unset} monkey=1" \
+  "$(budget_scenarios)"
+expect "device-session: scenarios gives the runner the budget of the app's file" "0 budget=1600 monkey=1" \
+  "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
+expect "device-session: DEVICE_SCENARIOS_BUDGET wins over the app's file" "0 budget=900 monkey=1" \
+  "$(DEVICE_SCENARIOS_BUDGET=900 DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
+# The outer timeout of the runner is the resolved budget plus 120 seconds for its last reset, not the default budget.
+# A fake timeout in its own folder records its arguments and runs the command, so other blocks keep the real one.
+mkdir -p "$work/timeout-bin"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$TIMEOUT_SEEN"' 'shift 3' 'exec "$@"' > "$work/timeout-bin/timeout"
+chmod +x "$work/timeout-bin/timeout"
+rm -f "$work/timeout-seen.txt"
+expect "device-session: the outer timeout of the runner is the budget of the app's file plus 120 seconds" \
+  "0 budget=1600 monkey=1 -k 30 1720" \
+  "$(PATH="$work/timeout-bin:$PATH" TIMEOUT_SEEN="$work/timeout-seen.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios) $(cut -d ' ' -f 1-3 "$work/timeout-seen.txt" 2> /dev/null || echo none)"
+expect "device-session: a wrong budget stops scenarios before the first step" "1 none monkey=0 1" \
+  "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf" budget_scenarios) $(grep -c 'DEVICE_SCENARIOS_BUDGET sai dạng' "$work/budget-session.out" || true)"
 unset DEVICE_SESSION_SLEEP FAKE_ADB_CALLS DEVICE_SCENARIO_POLL FAKE_ADB_STATE_DIR FAKE_ADB_RUNTIME_PERMISSIONS
 
 # app-explore: the guard refuses taps that would open an ad or start a purchase (docs/ops/clone-study.md).
@@ -7782,7 +7859,7 @@ expect "save-branch: refuses a branch outside claude/" 2 "$(sb_run main)"
 expect "save-branch: a branch outside claude/is never pushed" 0 "$(sb_calls_count)"
 expect "save-branch: refuses a branch that does not exist" 2 "$(sb_run claude/T-000-none)"
 # A push that GitHub refuses for lack of the workflow scope is also handed off as a patch on the report branch,
-# pushed there for a person to review and apply (PB-14, ADR-0032). Never with --bundle-only, never for another refusal.
+# pushed there for a person to review and apply (PB-14, ADR-0051). Never with --bundle-only, never for another refusal.
 sb_report="$work/sb-report"
 sb_report_branch=claude/RUN-20261027-09-report
 sb_hook_mode none
@@ -8029,7 +8106,7 @@ git -C "$pp_clone" remote add origin "$pp_origin"
 git -C "$pp_clone" push -q origin main
 git -C "$pp_clone" fetch -q origin
 git -C "$pp_clone" checkout -q -b claude/T-999-task
-# The playbook row of ADR-0032 (PB-14, kind bo-qua-loai) in a table of its own, so the block does not depend on the
+# The playbook row of ADR-0051 (PB-14, kind bo-qua-loai) in a table of its own, so the block does not depend on the
 # real table; one test below reads the real table.
 pp_table="$work/pp-playbook.md"
 printf '%s\n' '<!-- playbook:start -->' '| Mã | Mẫu | Thấy ở | Loại | Việc phải làm | Nguồn |' '| --- | --- | --- | --- | --- | --- |' \

@@ -10,7 +10,7 @@
 #          SAVE_BRANCH_REPORT_DIR     worktree of the report branch (default: the worktree on claude/RUN-*-report,
 #                                     or a temporary one on the local claude/RUN-*-report branch)
 #          SAVE_BRANCH_PATCH_MAX_BYTES  largest patch kept on the report branch (default 1048576)
-# Hand-off as text (PB-14, ADR-0032): when GitHub itself refuses the push because the token may not change
+# Hand-off as text (PB-14, ADR-0051): when GitHub itself refuses the push because the token may not change
 # .github/workflows/ (the message below), the commits are also written as a patch on the report branch, which is
 # pushed, so a person can review and apply them after the cloud machine is gone; the bundle stays on that machine.
 # This is the only case: never with --bundle-only (the environment refused the push call, and writing the same
