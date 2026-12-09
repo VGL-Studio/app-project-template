@@ -313,8 +313,10 @@ jobs:
         id: verdict
         if: always()
         # The reason goes to the step log and to the job summary, so people see why a red first run ended green.
+        # A failing verdict script leaves the verdict empty (the check step fails on it) and must not stop the step
+        # (bash -eo pipefail) before its reason is printed.
         run: |
-          verdict="$(scripts/ui-test-verdict.sh "${{ steps.emulator.outcome }}" 2> ui-verdict-reason.txt)"
+          verdict="$(scripts/ui-test-verdict.sh "${{ steps.emulator.outcome }}" 2> ui-verdict-reason.txt)" || true
           cat ui-verdict-reason.txt >&2
           echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
           {
