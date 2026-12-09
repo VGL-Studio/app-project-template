@@ -18,7 +18,7 @@ lane:
 
 ## 1. Tóm tắt
 
-Trên CI, `scripts/check.sh` thấy ảnh chuẩn thiếu thì dừng trước Gradle, nên commit test viết trước của một màn mới không chạy test nào. Plan cho `check.sh` chạy hết cổng chất lượng trước, kiểm ảnh cả module thiếu ảnh, rồi mới báo từng ảnh thiếu và luôn thoát 1. Như vậy, test viết trước đỏ đúng lý do trong log của `pr-check`, test chụp ảnh thiếu đỏ với `Roborazzi: The original file(...) was not found`, và ảnh do CI vẽ (`<module>/build/outputs/roborazzi/<Tên>_actual.png`) nằm sẵn trong artifact `build-and-test-reports`. `docs/auto-run.md` và `CLAUDE.md` nói cách lấy bằng chứng từ CI: đẩy commit test một mình, chờ `pr-check` của nó rồi mới đẩy commit code. Kiểm chứng bằng test của script với `gradlew` giả, kèm hai đối chứng đột biến, và một lần chạy thử Roborazzi với ảnh chuẩn thiếu (mục 4.1).
+Trên CI, `scripts/check.sh` thấy ảnh chuẩn thiếu thì dừng trước Gradle, nên commit test viết trước của một màn mới không chạy test nào. Plan cho `check.sh` chạy hết cổng chất lượng trước, kiểm ảnh cả module thiếu ảnh, rồi mới báo từng ảnh thiếu và luôn thoát 1. Như vậy, test viết trước đỏ đúng lý do trong log của `pr-check`, test chụp ảnh thiếu đỏ với `Roborazzi: The original file(...) was not found`, và ảnh do CI vẽ (`<module>/build/outputs/roborazzi/<Tên>_actual.png`) nằm sẵn trong artifact `build-and-test-reports`. `docs/auto-run.md` và `CLAUDE.md` nói cách lấy bằng chứng từ CI khi PR của task đã mở và không phải bản nháp: đẩy commit test một mình, chờ `pr-check` của nó xong rồi mới commit code. Kiểm chứng bằng test của script với `gradlew` giả, kèm hai đối chứng đột biến, và một lần chạy thử Roborazzi với ảnh chuẩn thiếu (mục 4.1).
 
 ## 2. Hiểu yêu cầu
 
@@ -29,7 +29,7 @@ Ticket quy trình, không có spec nghiệp vụ. Yêu cầu là issue `from-app
 | Bằng chứng đỏ trên CI | Khi commit test có screenshot test của một ảnh chuẩn chưa có trong repo thì CI vẫn chạy hết test, test viết trước đỏ đúng lý do | `check.sh` trên CI không dừng trước Gradle vì ảnh thiếu; cổng chạy hết (`--continue`), gồm `verifyRoborazzi` của module thiếu ảnh |
 | Không nới cổng | Khi có ảnh chuẩn thiếu thì CI vẫn đỏ, kể cả khi mọi test khác xanh | Sau cổng, script báo từng ảnh thiếu bằng `::error::` và thoát 1, bất kể kết quả cổng |
 | Ảnh mới lấy được từ CI | Khi CI báo thiếu ảnh thì người hay phiên biết lấy ảnh CI vẽ ở đâu | Thông báo ghi đường dẫn `_actual.png` trong artifact `build-and-test-reports`; `CLAUDE.md` mục Lệnh nói cách chép về |
-| Không đẩy commit test cùng commit code | Khi bằng chứng test viết trước lấy từ CI thì commit test có lần chạy `pr-check` của riêng nó | `docs/auto-run.md` bước 3: đẩy commit test một mình, chờ `pr-check` của chính commit đó, rồi mới đẩy commit code |
+| Không đẩy commit test cùng commit code | Khi bằng chứng test viết trước lấy từ CI thì commit test có lần chạy `pr-check` của riêng nó | `docs/auto-run.md` bước 3, một ngoại lệ của ý đẩy nhánh ngay sau mỗi commit: khi PR của task đã mở và không phải bản nháp, đẩy commit test một mình, chưa commit code cho tới khi lần chạy `pr-check` của commit test xong |
 | Hành vi khác giữ nguyên | Khi không thiếu ảnh, hay chạy trên máy, thì `check.sh` như cũ | Test chặn cho ba trường hợp đó |
 
 Bằng chứng ở app (đọc bằng `gh api`, repo app gắn chỉ đọc):
@@ -111,13 +111,19 @@ ADR liên quan: ADR-0047 (bộ build, `check.sh` và quy tắc `captureRoboImage
 
 **B. Tài liệu** (không ghi mã bài học, ticket hay phiên vào đây, ADR-0044).
 
-1. `docs/auto-run.md`, bước 3: thêm một gạch đầu dòng sau ý "Screenshot test cho màn hình mới", nguyên văn:
+1. `docs/auto-run.md`, bước 3: thêm hai gạch đầu dòng, nguyên văn.
 
-   > - Bằng chứng test viết trước lấy từ CI (PR của task đã mở, hay máy không chạy được test): đẩy commit test một mình, chờ `pr-check` của chính commit đó (`scripts/wait-run.sh --pr <số> --sha "$(git rev-parse HEAD)"`), đọc test đỏ trong log rồi mới đẩy commit code; trong lúc chờ, commit cục bộ và làm tiếp. Đẩy hai commit một lần, hay đẩy commit code khi lần chạy của commit test chưa xong, thì `pr-check` chỉ còn lần chạy của commit code (`concurrency` hủy lần trước), nên commit test không có bằng chứng. Commit test có ảnh chuẩn mới chưa có trong repo vẫn chạy hết cổng chất lượng trên CI: test chụp ảnh đó đỏ với `Roborazzi: The original file(...) was not found`, `check.sh` báo thiếu ảnh sau cổng và luôn đỏ, ảnh CI vẽ nằm ở `<module>/build/outputs/roborazzi/<Tên>_actual.png` trong artifact `build-and-test-reports`. Không thêm ảnh giữ chỗ (bản sao một ảnh khác) vào commit test: ảnh chuẩn chỉ là ảnh thật của màn.
+   a. Ngay sau gạch đầu dòng "Ngoại lệ: commit đầu tiên của task sau chỉ đẩy khi đã có kết quả `main-guard`...", là ngoại lệ thứ hai của ý "Đẩy nhánh của task lên ngay sau mỗi commit":
 
-2. `docs/auto-run.md`, bước 5, dòng bảng `* Trên CI, thiếu ảnh chuẩn mà test chụp`: cột trái thêm "(cổng vẫn chạy hết rồi mới báo, để thấy test nào đỏ)"; cột phải thành "Chạy `scripts/check.sh` trên máy để ghi ảnh mới, hoặc lấy ảnh CI vẽ (`<module>/build/outputs/roborazzi/<Tên>_actual.png` trong artifact `build-and-test-reports`); xem ảnh, commit cùng PR. Plan ghi ảnh mới ở mục 3.2". Giữ dấu `*` đầu dòng.
+   > - Ngoại lệ: bằng chứng test viết trước lấy từ CI khi PR của task đã mở và không phải bản nháp (`pr-check` không chạy cho PR nháp, ADR-0041), ví dụ task tiếp tục trên nhánh và PR cũ. Đẩy commit test một mình, chờ `pr-check` của chính commit đó (`scripts/wait-run.sh --pr <số> --sha "$(git rev-parse HEAD)"`), đọc test đỏ trong log. Chưa commit code cho tới khi lần chạy đó xong; trong lúc chờ, viết code mà không commit. Commit code khi lần chạy của commit test chưa xong thì commit đó cũng được đẩy ngay (ý trên; phiên con làm thì `scripts/push-on-commit.sh` của phiên chính đẩy mỗi commit mới), `concurrency` của `pr-check` hủy lần chạy của commit test, nên commit test không có bằng chứng. Chưa có PR, hay PR là bản nháp, thì bằng chứng đỏ lấy từ lần chạy test trên máy như ý "Chạy test và xác nhận test thất bại đúng lý do"; máy không chạy được test thì làm như mục 2, dòng "Môi trường build được": lỗi hạ tầng thử lại theo lịch ở bước 5, lỗi khác không chạy task nào và kết thúc phiên.
 
-3. `CLAUDE.md`, mục Lệnh, gạch đầu dòng "Ghi lại ảnh chuẩn screenshot khi plan cho phép": thêm ở cuối câu, nguyên văn: "Ảnh chuẩn mới chưa có trong repo cũng lấy được theo cách này: trên CI, `scripts/check.sh` vẫn chạy hết test rồi mới báo thiếu ảnh, kèm đường dẫn `_actual.png` của từng ảnh thiếu."
+   b. Ngay sau gạch đầu dòng "Screenshot test cho màn hình mới":
+
+   > - Commit test có ảnh chuẩn mới chưa có trong repo vẫn chạy hết cổng chất lượng trên CI: test chụp ảnh đó đỏ với `Roborazzi: The original file(...) was not found`, `check.sh` báo thiếu ảnh sau cổng và luôn đỏ, ảnh CI vẽ nằm ở `<module>/build/outputs/roborazzi/<Tên>_actual.png` trong artifact `build-and-test-reports`. `_actual.png` của lần chạy commit test là ảnh của khung rỗng, không phải ảnh thật của màn: chỉ lấy `_actual.png` từ lần chạy của commit code (ảnh còn thiếu thì lần chạy đó cũng đỏ và có `_actual.png`). Xem chính `_actual.png`, vì chưa có ảnh chuẩn để so, rồi mới chép về `src/test/screenshots/<Tên>.png` (bỏ hậu tố `_actual`) và commit cùng PR. Proxy của phiên cloud có thể chặn tải artifact (bước 8, ý tra bảng tra lỗi), nên phiên cloud (Linux) chạy `scripts/check.sh` trên máy để tự ghi ảnh mới. Không thêm ảnh giữ chỗ (bản sao một ảnh khác) vào commit test: ảnh chuẩn chỉ là ảnh thật của màn.
+
+2. `docs/auto-run.md`, bước 5, dòng bảng `* Trên CI, thiếu ảnh chuẩn mà test chụp`: cột trái thêm "(cổng vẫn chạy hết rồi mới báo, để thấy test nào đỏ)"; cột phải thành "Chạy `scripts/check.sh` trên máy để ghi ảnh mới, hoặc lấy ảnh CI vẽ ở lần chạy của commit code, không phải của commit test (`<module>/build/outputs/roborazzi/<Tên>_actual.png` trong artifact `build-and-test-reports`); xem ảnh, commit cùng PR. Plan ghi ảnh mới ở mục 3.2". Giữ dấu `*` đầu dòng.
+
+3. `CLAUDE.md`, mục Lệnh, gạch đầu dòng "Ghi lại ảnh chuẩn screenshot khi plan cho phép": thêm ở cuối gạch đầu dòng, nguyên văn: "Ảnh chuẩn mới chưa có trong repo cũng lấy được từ artifact đó: trên CI, `scripts/check.sh` vẫn chạy hết test rồi mới báo thiếu ảnh, kèm đường dẫn `_actual.png` của từng ảnh thiếu. Lấy ảnh ở lần chạy của commit có code của màn (ảnh của commit test là khung rỗng) và xem chính `_actual.png`, vì chưa có ảnh chuẩn để so."
 
 4. `docs/lessons.md`: L-201 `applied`, dòng Áp dụng ghi số PR của task. L-201 chỉ có trên nhánh chính khi PR #592 đã merge; chưa có thì bỏ bước này và ghi vào mô tả PR để người ghi sau.
 
@@ -131,7 +137,7 @@ ADR liên quan: ADR-0047 (bộ build, `check.sh` và quy tắc `captureRoboImage
 | --- | --- | --- |
 | Sửa | `scripts/check.sh` | File được bảo vệ. Mục 3.1, phần A |
 | Sửa | `scripts/tests/run.sh` | Khối test `check.sh` của mục 4 (T1 tới T7, hàm `ck_reset`, `ck`), đặt ngay trước khối nạp `scripts/tests/app.sh` ở cuối file |
-| Sửa | `docs/auto-run.md` | Mục 3.1, phần B, ý 1 và 2 |
+| Sửa | `docs/auto-run.md` | Mục 3.1, phần B, ý 1 (hai gạch đầu dòng mới ở bước 3: ngoại lệ của ý đẩy nhánh ngay sau mỗi commit, và ảnh chuẩn mới trên CI) và ý 2 (một dòng bảng ở bước 5) |
 | Sửa | `CLAUDE.md` | Mục 3.1, phần B, ý 3 |
 | Sửa | `docs/lessons.md` | L-201: `applied`, dòng Áp dụng ghi số PR (mục 3.1, phần B, ý 4). Ghi trong PR của task, như T-100 |
 | Sửa | `docs/features/quy-trinh/plans/T-112-anh-chuan-test-truoc.md` | Mục 10, nhật ký "Làm có người", ghi ở lần đẩy cuối của PR task |
@@ -149,8 +155,8 @@ Nơi đọc file bị đổi (`grep -rln 'check.sh' scripts/ .github/`, `grep -r
 Các file khác mà `plan-check.py` (L-020) thấy có nhắc tới file của plan; không file nào bị ảnh hưởng, không sửa:
 - Nhắc `scripts/check.sh` chỉ để gọi nó, nói về nó trong chú thích hay lời nhắc, không đọc thông báo thiếu ảnh hay thứ tự bước: `build.gradle.kts`, `scripts/cloud-env-check.sh`, `scripts/design-compare.sh` (lời nhắc chạy `check.sh` trước), `scripts/env-canary.sh` (gọi `check.sh`, chỉ đọc mã thoát), `scripts/local-setup.sh`, `scripts/merge-if-green.sh`, `scripts/new-app.sh`, `scripts/template-sync.sh`, `scripts/ui-test-on-emulator.sh`. Mã thoát của `check.sh` không đổi trong mọi trường hợp (thiếu ảnh vẫn 1).
 - Nhắc `scripts/tests/run.sh` (gọi hay dẫn chung): `scripts/local-setup.sh`, `scripts/merge-if-green.sh`, tệp log `scripts/tests/playbook/PB-23.log`. Plan chỉ thêm một khối test.
-- Nhắc `docs/auto-run.md` (dẫn mục hay bước khác, hay dẫn chung cả file). Plan chỉ thêm một gạch đầu dòng ở bước 3 và sửa một dòng bảng ở bước 5, không đổi tên mục hay số bước nào: workflow `.github/workflows/device-session.yml`, `.github/workflows/resume-run.yml`, `.github/workflows/start-run.yml`; script `scripts/auto-start-check.py`, `scripts/cloud-env-check.sh`, `scripts/cloud-setup.sh`, `scripts/main-guard-status.sh`, `scripts/merge-if-green.sh`, `scripts/push-on-commit.sh`, `scripts/push-probe.sh`, `scripts/resume-check.py`, `scripts/run-check.py`, `scripts/run-watchdog.py`, `scripts/save-branch.sh`, `scripts/schedule-idle.py`, `scripts/status.py`, `scripts/token-usage.py`, `scripts/ui-test-verdict.sh`; tệp log `scripts/tests/playbook/PB-17.log`.
-- Nhắc `CLAUDE.md` (dẫn mục khác hay dẫn chung). Plan chỉ thêm một câu cuối gạch đầu dòng ảnh chuẩn của mục Lệnh: `.github/ISSUE_TEMPLATE/from-app.yml`, `app/src/androidTest/kotlin/com/vglstudio/template/AppLaunchTest.kt`, `core/ads/src/test/kotlin/com/vglstudio/template/core/ads/NativeFullScreenOverlayScreenshotTest.kt`, `scripts/agent-context-guard.py`, `scripts/local-setup.sh`, `scripts/new-app.sh`, `scripts/run-watchdog.py`.
+- Nhắc `docs/auto-run.md` (dẫn mục hay bước khác, hay dẫn chung cả file). Plan chỉ thêm hai gạch đầu dòng ở bước 3 và sửa một dòng bảng ở bước 5, không đổi tên mục hay số bước nào: workflow `.github/workflows/device-session.yml`, `.github/workflows/resume-run.yml`, `.github/workflows/start-run.yml`; script `scripts/auto-start-check.py`, `scripts/cloud-env-check.sh`, `scripts/cloud-setup.sh`, `scripts/main-guard-status.sh`, `scripts/merge-if-green.sh`, `scripts/push-on-commit.sh`, `scripts/push-probe.sh`, `scripts/resume-check.py`, `scripts/run-check.py`, `scripts/run-watchdog.py`, `scripts/save-branch.sh`, `scripts/schedule-idle.py`, `scripts/status.py`, `scripts/token-usage.py`, `scripts/ui-test-verdict.sh`; tệp log `scripts/tests/playbook/PB-17.log`.
+- Nhắc `CLAUDE.md` (dẫn mục khác hay dẫn chung). Plan chỉ thêm hai câu ở cuối gạch đầu dòng ảnh chuẩn của mục Lệnh: `.github/ISSUE_TEMPLATE/from-app.yml`, `app/src/androidTest/kotlin/com/vglstudio/template/AppLaunchTest.kt`, `core/ads/src/test/kotlin/com/vglstudio/template/core/ads/NativeFullScreenOverlayScreenshotTest.kt`, `scripts/agent-context-guard.py`, `scripts/local-setup.sh`, `scripts/new-app.sh`, `scripts/run-watchdog.py`.
 - Nhắc `docs/lessons.md`: `.github/ISSUE_TEMPLATE/from-app.yml`, `scripts/new-app.sh`, `scripts/template-sync.sh` dẫn cả file; `scripts/status.py` đọc trạng thái bài học, `applied` là trạng thái nó đã biết.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
@@ -172,7 +178,42 @@ Không có: plan không sửa code Kotlin nào (`scripts/existing-tests.py` củ
 
 ## 4. Kiểm thử
 
-Khối test mới trong `scripts/tests/run.sh` chạy một bản sao của `scripts/check.sh` trong `$work/ck` với các tệp giả: `gradlew` ghi mỗi lần gọi một dòng vào `$CK_LOG` và thoát `${CK_GATE:-0}` ở lần gọi cổng (lần có `checkModuleDependencies`); lần gọi `recordRoborazzi` ghi chữ `recorded` vào `X_old.png` và `X_new.png`; `scripts/java-check.sh` và `scripts/tests/run.sh` giả thoát 0 (không gọi lại bộ test thật); `scripts/test-summary.sh` giả in `test-summary <tham số>`. Repo tạm có `:core:y` (`YTest.kt` chụp `Y.png`, ảnh có sẵn) và `:feature:x` (`XTest.kt` chụp `X_old.png`, ảnh có sẵn chữ `old`, và `X_new.png`, chưa có). `ck [VAR=value...]` chạy `env -u GITHUB_ACTIONS CK_LOG=... "$@" scripts/check.sh` trong repo tạm, in mã thoát, giữ đầu ra ở `$work/ck.out` và các lần gọi Gradle ở `$work/ck.gradle`; ca CI truyền `GITHUB_ACTIONS=true`. Mỗi ca bắt đầu bằng `ck_reset`.
+Khối test mới trong `scripts/tests/run.sh` chạy một bản sao của `scripts/check.sh` trong `$work/ck` với các tệp giả: `gradlew` giả (có `chmod +x`) ghi mỗi lần gọi một dòng vào `$CK_LOG`, nhận lần gọi ghi ảnh theo chuỗi `recordRoborazzi` trong tham số và ghi chữ `recorded` vào `X_old.png` và `X_new.png`, thoát `${CK_GATE:-0}` ở lần gọi cổng (lần có `checkModuleDependencies`); `scripts/java-check.sh` và `scripts/tests/run.sh` giả thoát 0 (không gọi lại bộ test thật); `scripts/test-summary.sh` giả in `test-summary <tham số>`. Repo tạm có hai module, mỗi module có `build.gradle.kts` (để `check.sh` nhận là module): `:core:y` (`src/test/kotlin/YTest.kt` chụp `Y.png`, ảnh có sẵn) và `:feature:x` (`src/test/kotlin/XTest.kt` chụp `X_old.png`, ảnh có sẵn chữ `old`, và `X_new.png`, chưa có). Mỗi lệnh chụp trong `XTest.kt`, `YTest.kt` ghi nguyên văn dạng `captureRoboImage("src/test/screenshots/<Tên>.png")`, như `check.sh` đòi; khối dưới sinh các dòng đó bằng `printf '%s("src/test/screenshots/%s.png")\n' captureRoboImage <tên>`, để tên ảnh của repo giả không thành ảnh chuẩn mà `plan-check.py` (quy tắc 9) đòi có trong repo. `ck [VAR=value...]` chạy `env -u GITHUB_ACTIONS CK_LOG=... "$@" scripts/check.sh` trong repo tạm, in mã thoát, giữ đầu ra ở `$work/ck.out` và các lần gọi Gradle ở `$work/ck.gradle`; ca CI truyền `GITHUB_ACTIONS=true`. `cnt <chuỗi> <tệp>` đếm dòng chứa chuỗi, `gate` in dòng gọi cổng. Mỗi ca bắt đầu bằng `ck_reset`.
+
+Phần dựng repo giả, nguyên văn từ script tạm đã chạy thử (mục 4.1, kết quả 4); `work` và `expect` là của `scripts/tests/run.sh`, `CK_SRC` là đường dẫn tuyệt đối tới `scripts/check.sh` của repo (`CK_SRC="$PWD/scripts/check.sh"`, đặt trước khối):
+
+```sh
+ck_repo="$work/ck"
+ck_reset() {
+  rm -rf "$ck_repo"
+  mkdir -p "$ck_repo/scripts/tests" "$ck_repo/feature/x/src/test/kotlin" "$ck_repo/feature/x/src/test/screenshots" \
+    "$ck_repo/core/y/src/test/kotlin" "$ck_repo/core/y/src/test/screenshots"
+  cp "$CK_SRC" "$ck_repo/scripts/check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ck_repo/scripts/java-check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ck_repo/scripts/tests/run.sh"
+  printf '#!/usr/bin/env bash\necho "test-summary $*"\n' > "$ck_repo/scripts/test-summary.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$CK_LOG"' 'case "$*" in' \
+    '  *recordRoborazzi*) for f in feature/x/src/test/screenshots/X_old.png feature/x/src/test/screenshots/X_new.png; do echo recorded > "$f"; done ;;' \
+    '  *checkModuleDependencies*) exit "${CK_GATE:-0}" ;;' 'esac' > "$ck_repo/gradlew"
+  chmod +x "$ck_repo/gradlew" "$ck_repo"/scripts/*.sh "$ck_repo/scripts/tests/run.sh"
+  touch "$ck_repo/feature/x/build.gradle.kts" "$ck_repo/core/y/build.gradle.kts"
+  printf '%s("src/test/screenshots/%s.png")\n' captureRoboImage X_old captureRoboImage X_new \
+    > "$ck_repo/feature/x/src/test/kotlin/XTest.kt"
+  printf '%s("src/test/screenshots/%s.png")\n' captureRoboImage Y > "$ck_repo/core/y/src/test/kotlin/YTest.kt"
+  echo old > "$ck_repo/feature/x/src/test/screenshots/X_old.png"
+  echo y > "$ck_repo/core/y/src/test/screenshots/Y.png"
+}
+ck() {
+  local code=0
+  : > "$work/ck.gradle"
+  (cd "$ck_repo" && env -u GITHUB_ACTIONS CK_LOG="$work/ck.gradle" "$@" scripts/check.sh) > "$work/ck.out" 2>&1 || code=$?
+  echo "$code"
+}
+cnt() { grep -cF -- "$1" "$2" || true; }
+gate() { grep -F checkModuleDependencies "$work/ck.gradle" || true; }
+```
+
+Mỗi ca T1 tới T7 là `ck_reset`, bước chuẩn bị của ca (nếu có), `c="$(ck ...)"`, rồi một lệnh `expect` so chuỗi ghi trong bảng dưới.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
@@ -219,8 +260,8 @@ Mỗi dòng "Kiểm tra thủ công" ghi nơi chạy (L-085).
   1. Mã thoát 1, "34 tests completed, 1 failed": 33 test khác của `:feature:sample` chạy và qua. Test đỏ là `SampleScreenScreenshotTest > disabled_light`, lỗi `Roborazzi: The original file(.../feature/sample/src/test/screenshots/SampleScreen_disabled_light.png) was not found.`
   2. Task đỏ là `:feature:sample:testDebugUnitTest` ("There were failing tests"), không phải `verifyRoborazziDebug`. `failure-kind.sh` in `tests`; `--playbook` in `khong-co`.
   3. Roborazzi ghi `feature/sample/build/outputs/roborazzi/SampleScreen_disabled_light_actual.png` (35.282 byte) và `SampleScreen_disabled_light_compare.png`. Tệp `_actual.png` giống từng byte ảnh chuẩn đã chuyển đi (`cmp`), tức đúng ảnh máy vẽ. Tên tệp khớp cách `check.sh` sửa dựng đường dẫn trong thông báo (`<module>/build/outputs/roborazzi/<Tên>_actual.png`).
-  4. Khối test T1 tới T7 của mục 4, chép vào một script tạm ngoài repo (không commit), chạy với bản sao của `scripts/check.sh` ở `97ab934`: T1 in `1 0 0 0 0 0`, T2 `1 0 yes`, T3 `0`, T4 `1 2 0 0 0` (đỏ đúng lý do: cổng không chạy); T5, T6, T7 qua. Với bản sao đã sửa đúng như mục 3.1, phần A: cả bảy qua. Đột biến 1 (lệnh 1 của mục 4): T1 in `0 1 1 1 0 1`, T4 `0 2 1 1 1`, chỉ hai test đó đỏ. Đột biến 2 (lệnh 2): T1 in `1 1 0 1 0 0`, T4 `1 2 1 0 0`, chỉ hai test đó đỏ.
-- **Chưa thử:** CI Linux (kiểm tay ở mục 4, sau khi đồng bộ về một app).
+  4. Khối test T1 tới T7 của mục 4 (phần dựng repo giả đúng như khối ở mục 4), chép vào một script tạm ngoài repo (không commit), chạy với bản sao của `scripts/check.sh` ở `97ab934`: T1 in `1 0 0 0 0 0`, T2 `1 0 yes`, T3 `0`, T4 `1 2 0 0 0` (đỏ đúng lý do: cổng không chạy); T5, T6, T7 qua. Với bản sao đã sửa đúng như mục 3.1, phần A: cả bảy qua. Đột biến 1 (lệnh 1 của mục 4): T1 in `0 1 1 1 0 1`, T4 `0 2 1 1 1`, chỉ hai test đó đỏ. Đột biến 2 (lệnh 2): T1 in `1 1 0 1 0 0`, T4 `1 2 1 0 0`, chỉ hai test đó đỏ.
+- **Chưa thử:** CI Linux (kiểm tay ở mục 4, sau khi đồng bộ về một app). Tải artifact từ phiên cloud cũng chưa thử: proxy của phiên cloud có thể chặn (`docs/auto-run.md`, bước 8, ý tra bảng tra lỗi), nên phiên cloud (Linux) chạy `scripts/check.sh` trên máy để tự ghi ảnh mới (mục 3.1, phần B, ý 1b).
 
 ## 5. Chấm rủi ro
 

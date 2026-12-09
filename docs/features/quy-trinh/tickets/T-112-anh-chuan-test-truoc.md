@@ -25,7 +25,7 @@ Trên CI, `scripts/check.sh` thấy một ảnh chuẩn mà screenshot test ch�
 
 - `scripts/check.sh`: trên CI, ảnh chuẩn thiếu không làm script dừng trước cổng chất lượng. Module thiếu ảnh vẫn được kiểm ảnh (`verifyRoborazzi`), cổng chạy hết, rồi script báo từng ảnh thiếu và luôn thoát 1. Thông báo chỉ chỗ ảnh do CI vẽ trong artifact `build-and-test-reports`. Trên máy, hành vi giữ nguyên.
 - `scripts/tests/run.sh`: test cho `check.sh` trên CI và trên máy, với `gradlew` giả, kèm đối chứng.
-- `docs/auto-run.md` bước 3 và bảng của bước 5, `CLAUDE.md` mục Lệnh (ảnh chuẩn): khi bằng chứng test viết trước lấy từ CI thì đẩy commit test một mình và chờ `pr-check` của nó trước khi đẩy commit code; ảnh mới lấy được từ ảnh CI vẽ; không thêm ảnh giữ chỗ.
+- `docs/auto-run.md` bước 3 và bảng của bước 5, `CLAUDE.md` mục Lệnh (ảnh chuẩn): khi bằng chứng test viết trước lấy từ CI (PR của task đã mở, không phải bản nháp) thì đẩy commit test một mình và chưa commit code cho tới khi `pr-check` của commit test xong; ảnh mới lấy được từ ảnh CI vẽ ở lần chạy của commit code; không thêm ảnh giữ chỗ.
 
 **Không bao gồm:**
 
