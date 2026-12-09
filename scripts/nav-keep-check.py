@@ -41,7 +41,18 @@ Limits, on purpose:
   string (three quotes) holding // may hide the rest of its line.
 - Splitting parameters counts brackets without reading strings: '"' (a double quote in single quotes) makes the rest of
   the line a string, and a default value holding ",", "(" or "<" in a string (val title: String = "a, b") may shift the
-  split, so the types after it are read wrong (too much or too little).
+  split, so the types after it are read wrong (too much or too little). A comparison ">" outside a string in a default
+  value (val big: Boolean = a > b) closes a bracket: the parameter list ends there and the types after it are missed.
+- A primary constructor with an annotation that has arguments (class X @OptIn(Y::class) constructor(...)), or with
+  "actual constructor", is not found: the types of that class are missed.
+- Before "enum class", only annotations and visibility modifiers are read. @Keep written before an annotation with
+  nested brackets (@Keep @Suppress(names = arrayOf("x")) enum class) or before another modifier such as expect or
+  actual (@Keep actual enum class) is not seen: that enum is reported although it is kept; fix by writing @Keep
+  right before "enum class".
+- Every folder named build is skipped, also a package folder (src/main/kotlin/com/x/build/): its destinations and
+  enums are missed.
+- A block comment inside a block comment ends at the first "*/": the rest of the outer comment is read as code, so a
+  destination written there counts and its enums may be reported.
 - A class of the app used as an argument needs its own NavType through typeMap; this script does not check it.
 Messages are in Vietnamese for the team; comments are in English.
 """
