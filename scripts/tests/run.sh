@@ -7087,7 +7087,9 @@ expect "device-scenario: files beyond the budget are skipped" "0 2 yes" \
   "$(ds_run "home.xml" "$ds_fixtures/scenarios/[of]*.txt" DEVICE_SCENARIOS_BUDGET=0 | head -n 1) $(ds_count 'result=bỏ qua (hết thời gian)') $([[ "$(ds_count '^shell wm size reset$' "$ds_calls")" -ge 1 ]] && echo yes || echo no)"
 
 # The budget of a run: DEVICE_SCENARIOS_BUDGET, else the app's scripts/device-scenarios-app.conf (another file through
-# DEVICE_SCENARIOS_APP_CONF), else 600 seconds. A wrong value is named and nothing runs.
+# DEVICE_SCENARIOS_APP_CONF), else DEFAULT_BUDGET of scripts/device-scenario.py. A wrong value is named and nothing runs.
+# The default is read from the script, so raising it there (ADR-0051, L1) does not break these tests.
+ds_default_budget="$(sed -n 's/^DEFAULT_BUDGET = \([0-9][0-9]*\)$/\1/p' scripts/device-scenario.py)"
 ds_budget() { # [VAR=value ...]; prints the exit code, keeps the output in $work/ds-budget.out
   local code=0
   env "$@" python3 -I scripts/device-scenario.py budget > "$work/ds-budget.out" 2>&1 || code=$?
@@ -7100,7 +7102,7 @@ printf '%s\n' '# budget' 'DEVICE_SCENARIOS_BUDGET=1600s' > "$work/dsconf/bad-val
 printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=0' > "$work/dsconf/zero.conf"
 printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIO_ADB_TIMEOUT=60' > "$work/dsconf/unknown.conf"
 printf '%s\n' 'DEVICE_SCENARIOS_BUDGET=1600' 'DEVICE_SCENARIOS_BUDGET=1700' > "$work/dsconf/twice.conf"
-expect "device-scenario: the budget is 600 seconds when the app has no file" "0 600" \
+expect "device-scenario: the budget is the default of the script when the app has no file" "0 ${ds_default_budget:-unset}" \
   "$(ds_budget) $(cat "$work/ds-budget.out")"
 expect "device-scenario: the app's file sets the budget" "0 1600" \
   "$(ds_budget DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf") $(cat "$work/ds-budget.out")"
@@ -7615,7 +7617,7 @@ session /dev/null stop > /dev/null
 expect "device-session: a runner error does not stop scenarios" "0 1" \
   "$(joined "$runner_code" "$(grep -c '^plan runner_error' "$runner_session/scenarios.txt" || true)")"
 
-# scenarios gives the runner the budget it resolved (DEVICE_SCENARIOS_BUDGET, else the app's file, else 600), the same
+# scenarios gives the runner the budget it resolved (DEVICE_SCENARIOS_BUDGET, else the app's file, else DEFAULT_BUDGET), the same
 # number its outer timeout uses; a wrong value stops scenarios before the first step.
 printf '%s\n' '#!/usr/bin/env bash' 'echo "budget=${DEVICE_SCENARIOS_BUDGET:-unset}" >> "$BUDGET_SEEN"' \
   > "$work/bin/budget-runner"
@@ -7632,7 +7634,8 @@ budget_scenarios() { # settings as assignments before the call; prints the exit 
   session /dev/null stop > /dev/null
   echo "$code $(cat "$work/budget-seen.txt" 2> /dev/null || echo none) monkey=$({ cat "$dir/scenarios.txt" 2> /dev/null || true; } | grep -c '^monkey ' || true)"
 }
-expect "device-session: scenarios gives the runner 600 seconds when the app has no file" "0 budget=600 monkey=1" \
+expect "device-session: scenarios gives the runner the default budget when the app has no file" \
+  "0 budget=${ds_default_budget:-unset} monkey=1" \
   "$(budget_scenarios)"
 expect "device-session: scenarios gives the runner the budget of the app's file" "0 budget=1600 monkey=1" \
   "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
