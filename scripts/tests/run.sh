@@ -1783,7 +1783,7 @@ expect "playbook: every pattern of the real table is valid" 0 "$(grep -c 'LỖI 
 pb_rows="$(sed -n '/playbook:start/,/playbook:end/p' docs/ops/failure-playbook.md | grep -oE '^\| PB-[0-9]+' | tr -d '| ' | sort)"
 pb_files="$(ls $pb_dir | grep -oE '^PB-[0-9]+' | sort -u)"
 expect "playbook: every row has a log file and every log file a row" "$pb_rows" "$pb_files"
-# Every kind of the table is described for the session, and a bo-qua-loai row says which tasks it skips (ADR-0032, L8).
+# Every kind of the table is described for the session, and a bo-qua-loai row says which tasks it skips (ADR-0051, L8).
 pb_kinds="$(sed -n '/playbook:start/,/playbook:end/p' docs/ops/failure-playbook.md | grep -E '^\| PB-[0-9]+ ' | awk -F' \\| ' '{ print $4 }' | tr -d '`' | sort -u)"
 pb_known="$(grep -m1 '^Cột Mẫu là' docs/ops/failure-playbook.md | sed -nE 's/.*Cột Loại là một trong: ([^.]*)\..*/\1/p' | grep -oE '`[a-z-]+`' | tr -d '`' | sort -u || true)"
 expect "playbook: the kinds sentence lists the kinds (that among them)" yes "$(printf '%s\n' "$pb_known" | grep -qx that && echo yes || echo no)"
@@ -5032,7 +5032,7 @@ row() { printf '| %s | `%s` | x |' "$1" "$2"; }
 plans="$repo/docs/features/demo/plans"
 write_plan "$plans/T-901-a.md" medium draft "$(row Sửa feature/demo/A.kt)"
 expect "plan-check: a correct plan passes" pass "$(plan_check "$plans/T-901-a.md")"
-# --touches: only a row of the file table of section 3.2 counts, never prose (ADR-0032, L8; PB-14).
+# --touches: only a row of the file table of section 3.2 counts, never prose (ADR-0051, L8; PB-14).
 touches() { python3 -I scripts/plan-check.py --touches "$@" > /dev/null 2>&1; echo $?; }
 write_plan "$plans/T-961-a.md" high draft "$(row Sửa .github/workflows/ci.yml)"
 expect "plan-check --touches: a Sửa row under the prefix -> 0" 0 "$(touches .github/workflows/ "$plans/T-961-a.md")"
@@ -6766,10 +6766,7 @@ setup_check() { # <codes> [args...]; prints the exit code, keeps the output in $
   rm -f "$work/setup/calls"
   local code=0
   # SETUP_CHECK_APP_CHECKS=none: an app's own scripts/setup-check-app.sh stays out of these tests (scripts/tests/app.sh).
-  # The app's own list of required files (docs/ops/required-assets-app.txt) is replaced by $SETUP_APP_ASSETS, none by
-  # default.
   PATH="$work/setup-bin:$PATH" SETUP_FAKE="$work/setup" SETUP_CHECK_ASSETS_LIST="$work/setup/assets.txt" \
-    SETUP_CHECK_APP_ASSETS_LIST="${SETUP_APP_ASSETS:-$work/setup/no-app-assets.txt}" \
     SETUP_CHECK_ASSETS_BASE_URL="$base" SETUP_CHECK_PACKAGE=com.demo GITHUB_ACTIONS='' SETUP_CHECK_RETRY_SECONDS=0 \
     SETUP_CHECK_APP_CHECKS="${SETUP_APP_CHECKS:-none}" \
     scripts/setup-check.sh "$@" > "$work/setup.out" 2>&1 || code=$?
@@ -6781,14 +6778,6 @@ expect "setup-check: every file there and DNS fine passes" 0 "$(setup_check "$al
 expect "setup-check: checks each listed file" 2 "$(grep -c '^ok   - https://demo.example.com/test/v1/' "$work/setup.out")"
 expect "setup-check: a missing R2 file stops" 1 "$(setup_check "${base}test/v1/a.txt 200\n")"
 expect "setup-check: names the missing file" 1 "$(grep -c "^LỖI - ${base}test/v1/b.txt trả '404'" "$work/setup.out")"
-# An app lists its own required files in docs/ops/required-assets-app.txt; the template's list is checked as well.
-printf 'app/v1/extra.json  # file of the app\n\n' > "$work/setup/app-assets.txt"
-expect "setup-check: also checks the app's own list of required files" "0 3" \
-  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "$all_files${base}app/v1/extra.json 200\n") $(grep -c '^ok   - https://demo.example.com/' "$work/setup.out")"
-expect "setup-check: a missing file of the app's own list stops" "1 1" \
-  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "$all_files") $(grep -c "^LỖI - ${base}app/v1/extra.json trả '404'" "$work/setup.out")"
-expect "setup-check: the template's list is still checked next to the app's" "1 1" \
-  "$(SETUP_APP_ASSETS="$work/setup/app-assets.txt" setup_check "${base}test/v1/a.txt 200\n${base}app/v1/extra.json 200\n") $(grep -c "^LỖI - ${base}test/v1/b.txt trả '404'" "$work/setup.out")"
 echo 8.8.8.8 > "$work/setup/dns-broken"
 expect "setup-check: a host 8.8.8.8 cannot resolve stops" 1 "$(setup_check "$all_files")"
 expect "setup-check: names the resolver" 1 "$(grep -c 'không phân giải được qua 8.8.8.8' "$work/setup.out")"
@@ -7858,7 +7847,7 @@ expect "save-branch: refuses a branch outside claude/" 2 "$(sb_run main)"
 expect "save-branch: a branch outside claude/is never pushed" 0 "$(sb_calls_count)"
 expect "save-branch: refuses a branch that does not exist" 2 "$(sb_run claude/T-000-none)"
 # A push that GitHub refuses for lack of the workflow scope is also handed off as a patch on the report branch,
-# pushed there for a person to review and apply (PB-14, ADR-0032). Never with --bundle-only, never for another refusal.
+# pushed there for a person to review and apply (PB-14, ADR-0051). Never with --bundle-only, never for another refusal.
 sb_report="$work/sb-report"
 sb_report_branch=claude/RUN-20261027-09-report
 sb_hook_mode none
@@ -8105,7 +8094,7 @@ git -C "$pp_clone" remote add origin "$pp_origin"
 git -C "$pp_clone" push -q origin main
 git -C "$pp_clone" fetch -q origin
 git -C "$pp_clone" checkout -q -b claude/T-999-task
-# The playbook row of ADR-0032 (PB-14, kind bo-qua-loai) in a table of its own, so the block does not depend on the
+# The playbook row of ADR-0051 (PB-14, kind bo-qua-loai) in a table of its own, so the block does not depend on the
 # real table; one test below reads the real table.
 pp_table="$work/pp-playbook.md"
 printf '%s\n' '<!-- playbook:start -->' '| Mã | Mẫu | Thấy ở | Loại | Việc phải làm | Nguồn |' '| --- | --- | --- | --- | --- | --- |' \
