@@ -53,14 +53,22 @@ for dir in app/ core/*/ feature/*/; do
   test_dirs=()
   for test_dir in "${dir}"/src/test "${dir}"/src/test[A-Z]*; do [ -d "${test_dir}" ] && test_dirs+=("${test_dir}"); done
   [ "${#test_dirs[@]}" -gt 0 ] || continue
+  # A comment line (starting with //, /*, a KDoc "* ", " */" or a bare " *") is not a capture call: a KDoc that names
+  # the call does not fail the gate, and a path in a KDoc example needs no reference image. Known limits: a comment at
+  # the end of a code line still counts; a KDoc line written "*captureRoboImage" with no space still counts; a code
+  # line starting with "* " (a wrapped multiplication) is skipped, which ktlint never produces as it keeps the
+  # operator at the end of the line. A line starting with "*" followed by a letter, such as a spread "*arrayOf",
+  # is code and counts.
   # grep exits 1 when nothing matches; under pipefail that must not stop the script.
-  calls="$({ grep -rho 'captureRoboImage(' "${test_dirs[@]}" || true; } | wc -l | tr -d ' ')"
+  code_lines="$({ grep -rh 'captureRoboImage[(]' "${test_dirs[@]}" || true; } \
+    | { grep -vE '^[[:space:]]*(//|/\*|\*([[:space:]]|/|$))' || true; })"
+  calls="$({ grep -o 'captureRoboImage[(]' <<< "${code_lines}" || true; } | wc -l | tr -d ' ')"
   [ "${calls}" -gt 0 ] || continue
   module=":${dir//\//:}"
 
-  expected="$({ grep -rhoE 'captureRoboImage\("src/test/screenshots/[^"]+\.png"' "${test_dirs[@]}" || true; } \
+  expected="$({ grep -oE 'captureRoboImage\("src/test/screenshots/[^"]+\.png"' <<< "${code_lines}" || true; } \
     | sed -E 's/^captureRoboImage\("//; s/"$//' | sort -u)"
-  named="$({ grep -rhoE 'captureRoboImage\("src/test/screenshots/[^"]+\.png"' "${test_dirs[@]}" || true; } | wc -l | tr -d ' ')"
+  named="$({ grep -oE 'captureRoboImage\("src/test/screenshots/[^"]+\.png"' <<< "${code_lines}" || true; } | wc -l | tr -d ' ')"
   if [ "${named}" -ne "${calls}" ]; then
     echo "::error::${module}: mọi captureRoboImage phải ghi rõ đường dẫn \"src/test/screenshots/<Tên>.png\" (ADR-0047)."
     exit 1
