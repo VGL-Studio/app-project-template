@@ -312,7 +312,17 @@ jobs:
       - name: Phân loại kết quả emulator (scripts/ui-test-verdict.sh)
         id: verdict
         if: always()
-        run: echo "verdict=$(scripts/ui-test-verdict.sh "${{ steps.emulator.outcome }}")" >> "$GITHUB_OUTPUT"
+        # The reason goes to the step log and to the job summary, so people see why a red first run ended green.
+        # A failing verdict script leaves the verdict empty (the check step fails on it) and must not stop the step
+        # (bash -eo pipefail) before its reason is printed.
+        run: |
+          verdict="$(scripts/ui-test-verdict.sh "${{ steps.emulator.outcome }}" 2> ui-verdict-reason.txt)" || true
+          cat ui-verdict-reason.txt >&2
+          echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Test trên emulator: ${verdict:-không có kết luận}"
+            cat ui-verdict-reason.txt
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # infra prints ui-verdict.txt: its first line is the annotation (EMULATOR HẠ TẦNG (...), which
       # find-breaking-commit.sh --check ui-test does not blame), the other lines are the log lines of that playbook row,

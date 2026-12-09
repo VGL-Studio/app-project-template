@@ -1709,6 +1709,8 @@ printf '%s\n' './scripts/x.sh: line 9: $''{name/: bad substitution' > "$work/pb2
 expect "playbook: PB-23 matches every bash 3.2 and BSD sed message, not GNU sed nor another bad substitution" \
   "PB-23 PB-23 PB-23 PB-23 PB-23 PB-23 PB-23 PB-23 PB-23 PB-23 khong-co khong-co" \
   "$(for n in 1 2 3 4 5 6 7 8 9 10 gnu other; do pb_head "$work/pb23-$n.log" | cut -d' ' -f1; done | tr '\n' ' ' | sed 's/ $//')"
+expect "playbook: PB-24 the app killed with a dying Google Play services process -> that" "PB-24 that" \
+  "$(pb_head $pb_dir/PB-24.log)"
 # Result lines of scripts/tests/run.sh are dropped before matching: a passed script test whose name quotes the PB-02
 # prefix does not hide the real 429 of the library download.
 expect "playbook: a passed script test quoting HẠ TẦNG: does not make a 429 download PB-02" "PB-09 lich-thu-lai" \
@@ -1849,7 +1851,8 @@ uin_count() { # <expected output> <event> <file>...: how many files, each change
 }
 uin_code=(app/x.kt core/c/x.kt feature/f/x.kt build-logic/x.kts gradle/libs.versions.toml build.gradle.kts
   settings.gradle.kts gradle.properties gradlew scripts/test-summary.sh scripts/ui-test-on-emulator.sh
-  scripts/ui-test-verdict.sh scripts/ui-test-needed.sh scripts/runner-check.sh .github/workflows/main-guard.yml)
+  scripts/ui-test-verdict.sh scripts/ui-test-needed.sh scripts/runner-check.sh scripts/device-scenario.py
+  .github/workflows/main-guard.yml)
 expect "ui-test-needed: a commit changing app code is yes" "${#uin_code[@]}" "$(uin_count '0 yes' push "${uin_code[@]}")"
 uin_other=(scripts/status.py docs/a.md README.md .github/workflows/pr-check.yml featurex/a.kt appendix.txt docs/app/x.kt)
 expect "ui-test-needed: a commit without app code is no" "${#uin_other[@]}" "$(uin_count '0 no' push "${uin_other[@]}")"
@@ -2131,6 +2134,98 @@ uv failure > /dev/null
 uv_step_log
 expect "ui-test-verdict: infra without a playbook row has a fixed label and is not PB-02" "1 khong-co 1 khong-co" \
   "$uv_label_device $(grep -c 'EMULATOR HẠ TẦNG (không có log): ' "$work/uv-step.log" || true) $(pb_head "$work/uv-step.log")"
+
+# A run cut by the system: Android kills the app with a dying process (Google Play services restarting just after the
+# emulator starts). Built from the real logs of an app: one test cut, "Process crashed", the ActivityManager line.
+uv_kill() { # <package or package:process> [<dying process>]: the line of the system killing it (real line of the app)
+  echo "11-26 06:12:17.912   598   631 I ActivityManager: Killing 9002:$1/u0a192 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc ${2:-com.google.android.gms.persistent}"
+}
+uv_cut=('com.vglstudio.template.AppLaunchTest > appStarts_andLeavesLoading[test(AVD) - 14] FAILED'
+  'Tests on test(AVD) - 14 failed: There was 1 failure(s).'
+  'Test run failed to complete. Instrumentation run failed due to Process crashed.'
+  '> Task :app:connectedStagingDebugAndroidTest FAILED')
+uv_first_cut() { # <logcat-first.txt line>...: a first run cut like the app's, rerun green with 1 test
+  uv_reset
+  uv_put ui-test-first.log "${uv_cut[@]}"
+  uv_put logcat-first.txt "$@"
+  uv_put ui-test.log 'BUILD SUCCESSFUL in 1m'
+  uv_summary 1 0
+}
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+expect "ui-test-verdict: a first run cut by the system killing the app with Google Play services is green, not flaky" \
+  "0 green yes yes" "$(uv success) $(uv_said PB-24) $(uv_said 'Google Play services (com.google.android.gms.persistent)')"
+uv_first_cut "$(uv_kill com.example.other)"
+expect "ui-test-verdict: another package killed with Google Play services is still flaky" "0 flaky" "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.templatex)"
+expect "ui-test-verdict: a package that only starts with the applicationId's text is not the app" "0 flaky" \
+  "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)" 'E AndroidRuntime: Process: com.vglstudio.template.staging, PID: 9002'
+expect "ui-test-verdict: the app stopping by itself next to the kill is still flaky" "0 flaky" "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+echo 'com.vglstudio.template.HomeTest > opens[test(AVD) - 14] FAILED' >> "$uv_dir/ui-test-first.log"
+expect "ui-test-verdict: two failed tests next to the kill are still flaky" "0 flaky" "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging:remote)"
+expect "ui-test-verdict: a process of the app (package:name) killed with Google Play services is green" "0 green" \
+  "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+cp "$uv_dir/ui-test-first.log" "$uv_dir/ui-test.log"
+cp "$uv_dir/logcat-first.txt" "$uv_dir/logcat.txt"
+uv_summary 1 1
+expect "ui-test-verdict: a last run cut by the system stays red and names PB-24" "0 red yes" \
+  "$(uv failure) $(uv_said PB-24)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+uv_put ui-test.log "$uv_failed_test"
+uv_put logcat.txt 'I VGL.Home: shown'
+uv_summary 3 1
+expect "ui-test-verdict: a first run cut by the system then a real failure is red" "0 red" "$(uv failure)"
+# A copy of the script next to a device-scenario.py without KILLED_WITH: nothing is excused, and it says why.
+rm -rf "$work/uvcopy"
+mkdir -p "$work/uvcopy/scripts" "$work/uvcopy/docs/ops"
+cp scripts/ui-test-verdict.sh scripts/failure-kind.sh "$work/uvcopy/scripts/"
+cp docs/ops/failure-playbook.md "$work/uvcopy/docs/ops/"
+echo 'KILLED_WITH = (' > "$work/uvcopy/scripts/device-scenario.py"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+uv_script_real="$uv_script"
+uv_script="$work/uvcopy/scripts/ui-test-verdict.sh"
+uv_no_killed_with="$(uv success) $(uv_said 'CẢNH BÁO: không đọc được KILLED_WITH')"
+uv_script="$uv_script_real"
+expect "ui-test-verdict: without KILLED_WITH of device-scenario.py nothing is excused, with a warning" "0 flaky yes" \
+  "$uv_no_killed_with"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+uv_put ui-test-first.log 'com.vglstudio.template.AppLaunchTest > appStarts_andLeavesLoading[test(AVD) - 14] FAILED' \
+  'java.lang.AssertionError: expected:<Home> but was:<Loading>' 'Tests on test(AVD) - 14 failed: There was 1 failure(s).' \
+  '> Task :app:connectedStagingDebugAndroidTest FAILED'
+expect "ui-test-verdict: a failed assertion next to the kill, without a process crash, is still flaky" "0 flaky" \
+  "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
+cp "$pb_dir/PB-01.log" "$uv_dir/ui-test.log"
+uv_put logcat.txt "$uv_pb01"
+uv_summary 3 1
+expect "ui-test-verdict: a first run cut by the system then a rerun red for infrastructure (PB-01) is infra" "0 infra" \
+  "$(uv failure)"
+# The verdict step of main-guard.yml, run with a fake verdict script: the verdict and its reason reach the job summary.
+uv_step_body="$(step_run "$(ui_steps "$guard_wf" | step_by_id verdict)")"
+uv_step_body=${uv_step_body//'${{ steps.emulator.outcome }}'/success}
+rm -rf "$work/uvstep"
+mkdir -p "$work/uvstep/scripts"
+printf '#!/usr/bin/env bash\necho "KẾT LUẬN green: lý do mẫu" >&2\necho green\n' > "$work/uvstep/scripts/ui-test-verdict.sh"
+chmod +x "$work/uvstep/scripts/ui-test-verdict.sh"
+: > "$work/uvstep/out"
+: > "$work/uvstep/summary"
+(cd "$work/uvstep" && GITHUB_OUTPUT="$work/uvstep/out" GITHUB_STEP_SUMMARY="$work/uvstep/summary" \
+  bash -c "$uv_step_body") 2> /dev/null || true
+expect "main-guard: the verdict step writes the verdict and its reason to the job summary" "verdict=green yes yes" \
+  "$(cat "$work/uvstep/out") $(grep -qF 'KẾT LUẬN green: lý do mẫu' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF '### Test trên emulator: green' "$work/uvstep/summary" && echo yes || echo no)"
+# The same step with a verdict script that fails, run like on CI (bash -eo pipefail): the reason still reaches the step
+# log and the job summary, and the step does not stop before writing them.
+printf '#!/usr/bin/env bash\necho "LỖI MẪU: script kết luận hỏng" >&2\nexit 1\n' > "$work/uvstep/scripts/ui-test-verdict.sh"
+rm -f "$work/uvstep/ui-verdict-reason.txt"
+: > "$work/uvstep/out"
+: > "$work/uvstep/summary"
+(cd "$work/uvstep" && GITHUB_OUTPUT="$work/uvstep/out" GITHUB_STEP_SUMMARY="$work/uvstep/summary" \
+  bash -eo pipefail -c "$uv_step_body") 2> "$work/uvstep/log" || true
+expect "main-guard: the verdict step keeps the reason when the verdict script fails" "verdict= yes yes yes" \
+  "$(cat "$work/uvstep/out") $(grep -qF 'LỖI MẪU: script kết luận hỏng' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF '### Test trên emulator: không có kết luận' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF 'LỖI MẪU: script kết luận hỏng' "$work/uvstep/log" && echo yes || echo no)"
 
 expect "ui-test scripts are executable in git" "100755 100755 100755" \
   "$(git ls-files -s scripts/ui-test-needed.sh scripts/ui-test-on-emulator.sh scripts/ui-test-verdict.sh | awk '{ print $1 }' | tr '\n' ' ' | sed 's/ $//')"
