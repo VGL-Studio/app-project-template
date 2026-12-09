@@ -54,7 +54,7 @@ ADR liên quan: ADR-0043 (`ui-test` chỉ chạy sau merge, ở `main-guard`), A
 
 **A. `scripts/nav-keep-check.py` (tạo).** Python 3 chỉ dùng thư viện chuẩn, theo cách viết của `scripts/secret-scan.py` (docstring đầu tệp ghi cách dùng, thông báo tiếng Việt, chú thích tiếng Anh).
 
-- Cách dùng: `scripts/nav-keep-check.py`, không tham số. Biến `NAV_KEEP_ROOT` thay gốc repo (test). Thoát 0 khi không có lỗi, in một dòng `nav-keep-check: <số> đích, không enum nào thiếu @Keep.`; thoát 1 khi có lỗi, mỗi lỗi một dòng.
+- Cách dùng: `scripts/nav-keep-check.py`, không tham số. Biến `NAV_KEEP_ROOT` thay gốc repo (test). Thoát 0 khi không có lỗi, in một dòng `nav-keep-check: <số> đích, không enum nào thiếu @Keep.` lên stdout; thoát 1 khi có lỗi, mỗi lỗi một dòng lên stdout, không in dòng tóm tắt. Chỉ dòng lỗi có cụm `nhưng thiếu @Keep`; dòng tóm tắt có `thiếu @Keep` mà không có cụm đó, nên test đếm dòng lỗi theo `nhưng thiếu @Keep` (mục 4).
 - Tệp đọc: mọi tệp `.kt` dưới gốc mà đường dẫn tương đối có dạng `<...>/src/<tập nguồn>/<...>` (thư mục `src` đầu tiên của đường dẫn, tập nguồn là thư mục ngay sau nó), trừ tập nguồn có tên bắt đầu bằng `test` hay `androidTest`. Như vậy đọc cả `src/main`, tập nguồn của biến thể và kiểu build (`app/src/staging`, `app/src/production`, `src/release`, `src/debug`), vì chúng vào bản build của biến thể đó; không đọc `src/test`, `src/testStaging`, `src/androidTest` (không vào bản release). Bỏ qua thư mục `build` và mọi thư mục tên bắt đầu bằng `.` (`.git`, `.gradle`, `.claude/worktrees/` chứa bản sao cả repo).
 - Bỏ chú thích trước khi tìm: `//` tới cuối dòng và khối `/* ... */`, giữ số dòng; chuỗi trong dấu nháy kép giữ nguyên, để `"https://..."` trong một hằng enum không bị coi là chú thích.
 - Đích: tên trong `composable<X>`, `dialog<X>`, `navigation<X>` (biểu thức `\b(composable|dialog|navigation)\s*<\s*([A-Za-z_][\w.]*)\s*>`), lấy đoạn cuối sau dấu chấm.
@@ -118,14 +118,14 @@ Plan không sửa code Kotlin (`scripts/existing-tests.py` in "Không có tên n
 
 Mọi test nằm trong `scripts/tests/run.sh`. Tên test là chuỗi đầu của `expect`.
 
-**Phần dựng** (vào commit test): hàm `nav_keep <case>` chạy `NAV_KEEP_ROOT="$work/nav-keep/<case>" python3 -I scripts/nav-keep-check.py > "$work/nav-keep/<case>.out" 2>&1`, in `<mã thoát> <số dòng của tệp out có chữ "thiếu @Keep">`. Mỗi ca ghi tệp Kotlin bằng `printf` vào `"$work/nav-keep/<case>/feature/a/src/main/kotlin/a/"` (và `src/test/kotlin/a/` ở K4; K6 dùng `app/src/main`, `app/src/staging`, `app/src/testStaging`). Nội dung tệp chỉ cần đúng cú pháp như mã thật, không cần biên dịch. Dòng tóm tắt khi qua, `nav-keep-check: <số> đích, không enum nào thiếu @Keep.`, cũng nằm trong tệp out: K2 và K4 đếm nó để biết script thật sự tìm thấy đích.
+**Phần dựng** (vào commit test): hàm `nav_keep <case>` chạy `NAV_KEEP_ROOT="$work/nav-keep/<case>" python3 -I scripts/nav-keep-check.py > "$work/nav-keep/<case>.out" 2>&1`, in `<mã thoát> <số dòng lỗi>`, với số dòng lỗi là `grep -c 'nhưng thiếu @Keep' "$work/nav-keep/<case>.out"` (không đếm theo `thiếu @Keep`: dòng tóm tắt khi qua cũng có chữ đó, mục 3.1 A). Mỗi ca ghi tệp Kotlin bằng `printf` vào `"$work/nav-keep/<case>/feature/a/src/main/kotlin/a/"` (và `src/test/kotlin/a/` ở K4; K6 dùng `app/src/main`, `app/src/staging`, `app/src/testStaging`). Nội dung tệp chỉ cần đúng cú pháp như mã thật, không cần biên dịch. Dòng tóm tắt khi qua, `nav-keep-check: <số> đích, không enum nào thiếu @Keep.`, cũng nằm trong tệp out, và không được tính là dòng lỗi: K2 và K4 đếm riêng số dòng bắt đầu bằng `nav-keep-check: <số> đích` (số thứ ba) để biết script thật sự tìm thấy đích. K1, K2, K4, K6 đều so ba số `<mã thoát> <số dòng lỗi> <số dòng của tệp out bắt đầu bằng chuỗi riêng của ca>`; K3 so hai số đầu.
 
 Chỗ đặt trong `scripts/tests/run.sh`: một khối mới ngay sau câu cuối của khối `secret-scan` (`expect "secret-scan: this repository has no real ad IDs or keys" ...`), trước khối `env-canary`. Khối của T-113 (`cs_run`) nằm ngay trước khối `java-check.sh`, sau khối `env-canary`: hai plan không sửa cùng dòng.
 
 | Tiêu chí chấp nhận | Loại test | Tên test hoặc cách kiểm tra |
 | --- | --- | --- |
 | Enum làm tham số của đích `composable` mà thiếu `@Keep` thì đỏ, dòng lỗi chỉ đúng chỗ khai báo | Script test | K1 `nav-keep-check: an enum argument of a composable destination without @Keep fails`. `Nav.kt`: `@Serializable` rồi `data class ScreenDestination(val kind: ScreenKind)`, và `fun NavGraphBuilder.screen() { composable<ScreenDestination> { } }`. `ScreenKind.kt`: dòng 1 `@Serializable`, dòng 2 `enum class ScreenKind(val url: String) {`, dòng 3 `    TERMS("https://example.com/terms"),` (chuỗi có `//`), dòng 4 `}`. Mong `1 1 1`: hai số của `nav_keep`, rồi số dòng của tệp out bắt đầu bằng `feature/a/src/main/kotlin/a/ScreenKind.kt:2: enum ScreenKind là tham số của đích ScreenDestination`. Trước bước 4 (chưa có script): `2 0 0`, đỏ |
-| Có `@Keep` (cả tên đầy đủ, cả khi có chú thích kiểu và từ khóa khác xen giữa) thì qua | Script test | K2 `nav-keep-check: an enum argument with @Keep passes`. Như K1 nhưng `ScreenKind.kt` có ba dòng `@Keep`, `@Serializable`, `internal enum class ScreenKind(...)`; thêm đích `ModeDestination(val mode: Mode)` dùng trong `composable<ModeDestination>`, với `@androidx.annotation.Keep` rồi `enum class Mode { A }`. Mong `0 0` và tệp out có `nav-keep-check: 2 đích`. Chỉ khác K1 ở `@Keep`, nên K1 và K2 cùng nhau là đối chứng. Trước bước 4: `2 0`, đỏ |
+| Có `@Keep` (cả tên đầy đủ, cả khi có chú thích kiểu và từ khóa khác xen giữa) thì qua | Script test | K2 `nav-keep-check: an enum argument with @Keep passes`. Như K1 nhưng `ScreenKind.kt` có ba dòng `@Keep`, `@Serializable`, `internal enum class ScreenKind(...)`; thêm đích `ModeDestination(val mode: Mode)` dùng trong `composable<ModeDestination>`, với `@androidx.annotation.Keep` rồi `enum class Mode { A }`. Mong `0 0 1`: hai số của `nav_keep`, rồi số dòng của tệp out bắt đầu bằng `nav-keep-check: 2 đích`. Một script không làm gì (thoát 0, không in) cho `0 0 0`, nên câu này đỏ với nó. Chỉ khác K1 ở `@Keep`, nên K1 và K2 cùng nhau là đối chứng. Trước bước 4: `2 0 0`, đỏ |
 | `List<Enum>` và kiểu nullable, ở đích `dialog` và `navigation` | Script test | K3 `nav-keep-check: a list or nullable enum argument of a dialog or nested graph destination without @Keep fails`. `data class ModesDestination(val modes: List<Mode>, val count: Int = 0)` dùng trong `dialog<ModesDestination> { }`; `data class KindGraph(val kind: com.example.Kind? = null)` dùng trong `navigation<KindGraph>(startDestination = ModesDestination(emptyList())) { }`; `enum class Mode { A }` và `@Serializable` rồi `enum class Kind { B }`, cả hai không `@Keep`. Mong `1 2`. Trước bước 4: `2 0`, đỏ |
 | Không báo dư: enum không làm tham số đích, đích chỉ có trong chú thích hay trong mã test | Script test | K4 `nav-keep-check: enums that no destination of the main code takes are not reported`. `src/main`: `data class FreeHolder(val free: Free)` không dùng ở đích nào; dòng `// composable<FreeHolder> { }` và `/* dialog<FreeHolder> { } */`; đích `data object HomeDestination` dùng trong `composable<HomeDestination> { }`; `enum class Free { C }` không `@Keep`. `src/test/kotlin/a/TestNav.kt`: `data class TestDestination(val free: Free)` và `composable<TestDestination> { }`. Mong `0 0 1`: hai số của `nav_keep`, rồi số dòng của tệp out bắt đầu bằng `nav-keep-check: 1 đích` (chỉ `HomeDestination`; đích trong chú thích và trong `src/test` không tính). Một script không làm gì (thoát 0, không in) cho `0 0 0`, nên câu này đỏ với nó. Trước bước 4: `2 0 0`, đỏ |
 | Tập nguồn của biến thể được đọc, tập nguồn test của biến thể thì không | Script test | K6 `nav-keep-check: an enum of a variant source set is checked, a variant test source set is not read`. `app/src/main/kotlin/a/Nav.kt`: `data class ToolDestination(val tool: Tool)` và `composable<ToolDestination> { }`. `app/src/staging/kotlin/a/Tool.kt`: dòng 1 `enum class Tool { D }`, không `@Keep`. `app/src/testStaging/kotlin/a/TestNav.kt`: `data class OtherDestination(val other: Other)`, `composable<OtherDestination> { }` và `enum class Other { E }`, không `@Keep`. Mong `1 1 1`: hai số của `nav_keep`, rồi số dòng của tệp out bắt đầu bằng `app/src/staging/kotlin/a/Tool.kt:1: enum Tool là tham số của đích ToolDestination`. Script chỉ đọc `/src/main/` cho `0 0 0`, script đọc cả `testStaging` cho `1 2 1` (thêm dòng của `Other`) (cả hai đã chạy thử, mục 4.1). Trước bước 4: `2 0 0`, đỏ |
@@ -137,7 +137,7 @@ Thứ tự trong commit test (bước 3): phần dựng `nav_keep`, rồi K1 t�
 
 Đỏ ở bước 3: cả sáu câu, vì chưa có `scripts/nav-keep-check.py` (`python3` thoát 2). Lý do đỏ của từng câu sau khi có script: K1, K3 đỏ nếu script không tìm thấy enum (khai báo trong tệp khác với đích, kiểu trong `List<>`, kiểu có tên đầy đủ và `?`); K6 đỏ nếu script chỉ đọc `src/main` hay đọc cả tập nguồn test của biến thể; K2, K4 đỏ nếu script báo dư hay không tìm thấy đích (số trong dòng `nav-keep-check: <số> đích`). K5 là test chặn, qua ngay trên mẫu khi có script; nó không chứng minh gì về hành vi của script.
 
-**Đối chứng ở bước 5** (không commit): sau khi K1 tới K6 qua, đổi tạm phần nhận `@Keep` của script để chỉ khớp `@Keep` ngắn (bỏ nhánh tên đầy đủ) bằng công cụ sửa tệp, chạy `scripts/tests/run.sh`: K2 phải đỏ (`1 1`). Trả lại bằng `git checkout -- scripts/nav-keep-check.py` nếu script đã commit, hay bằng công cụ sửa tệp nếu chưa.
+**Đối chứng ở bước 5** (không commit): sau khi K1 tới K6 qua, đổi tạm phần nhận `@Keep` của script để chỉ khớp `@Keep` ngắn (bỏ nhánh tên đầy đủ) bằng công cụ sửa tệp, chạy `scripts/tests/run.sh`: K2 phải đỏ, ra `1 1 0` (thoát 1, một dòng lỗi cho `Mode` của `ModeDestination`, không có dòng tóm tắt); các câu khác vẫn qua (đã chạy thử, mục 4.1). Trả lại bằng `git checkout -- scripts/nav-keep-check.py` nếu script đã commit, hay bằng công cụ sửa tệp nếu chưa.
 
 **Ngoại lệ viết test trước:** câu trong `CLAUDE.md` và `docs/CLAUDE.md`, docstring và thông báo của script. Chúng chỉ là tài liệu; người duyệt đọc theo dòng Kiểm tra thủ công ở trên.
 
@@ -145,26 +145,28 @@ Thứ tự trong commit test (bước 3): phần dựng `nav_keep`, rồi K1 t�
 
 Không cần theo quy tắc (E dưới 2). Đã chạy thử để chắc cách tìm của 3.1 A dùng được trên mã thật:
 
-- **Đã chạy thử:** 2026-12-09, bản thử của script viết theo 3.1 A trong thư mục tạm ngoài repo (không commit), bằng Python 3.14 trên máy dev. Hai bản: bản cũ chỉ đọc đường dẫn có `/src/main/`, bản mới đọc mọi `src/<tập nguồn>/` trừ `test*` và `androidTest*` (3.1 A). Bản thử in số đích lên stderr dạng `routes=<số>` thay cho dòng tóm tắt của script thật.
-- **Lệnh:** `git -C <repo> archive <commit> | tar -x -C <thư mục tạm>` cho từng commit của app (bản app trên máy) và cho `97ab934` của dự án mẫu, rồi `python3 -I <bản thử> <thư mục>`. Repo giả K1 tới K4 và K6 dựng đúng như bảng của mục 4.
-- **Kết quả trên mã thật** (bản cũ và bản mới cho cùng kết quả; tập nguồn khác `main` có tệp `.kt` ở mọi mã nguồn dưới đây: `staging` 8 tệp, `production` 1 hay 2 tệp, không đích nào nằm ở đó):
+- **Đã chạy thử:** 2026-12-09, bản thử của script viết theo 3.1 A trong thư mục tạm ngoài repo (không commit), bằng Python 3.14 trên máy dev. Bản thử đọc gốc từ `NAV_KEEP_ROOT`, in đúng dòng lỗi và dòng tóm tắt của 3.1 A lên stdout. Ngoài bản đúng 3.1 A (đọc mọi `src/<tập nguồn>/` trừ `test*` và `androidTest*`), bản thử có ba biến thể để đối chứng: chỉ đọc đường dẫn có `/src/main/`; đọc cả tập nguồn test; chỉ nhận `@Keep` ngắn (đột biến của bước đối chứng ở bước 5).
+- **Lệnh:** `git -C <repo> archive <commit> | tar -x -C <thư mục tạm>` cho từng commit của app (bản app trên máy) và cho `97ab934` của dự án mẫu, rồi `NAV_KEEP_ROOT=<thư mục> python3 -I <bản thử>`. Repo giả K1 tới K4 và K6 dựng đúng như bảng của mục 4, chạy qua hàm `nav_keep` đúng như phần dựng (đếm dòng lỗi theo `nhưng thiếu @Keep`), số thứ ba đếm theo chuỗi riêng của từng ca.
+- **Kết quả trên mã thật** (bản đúng 3.1 A và bản chỉ đọc `/src/main/` cho cùng kết quả; tập nguồn khác `main` có tệp `.kt` ở mọi mã nguồn dưới đây: `staging` 8 tệp, `production` 1 hay 2 tệp, không đích nào nằm ở đó):
 
 | Mã nguồn | Số đích tìm thấy | Kết quả |
 | --- | --- | --- |
 | App, `035a7271` (đích `PolicyDestination` mới thêm, chưa `@Keep`) | 8 | Thoát 1: `feature/settings/src/main/kotlin/com/vglstudio/pocawall/feature/settings/policy/PolicyDocument.kt:15: enum PolicyDocument là tham số của đích PolicyDestination nhưng thiếu @Keep` |
-| App, `51bb8171` (app thêm `@Keep`) | 8 | Thoát 0 |
-| App, `e14fb0b0` (nhánh chính của app, 2026-12-08) | 13 | Thoát 0 (các đích khác có tham số `String`, `String?`, `Int`, `List<String>`) |
-| Dự án mẫu, `97ab934` | 2 | Thoát 0 |
+| App, `51bb8171` (app thêm `@Keep`) | 8 | Thoát 0: `nav-keep-check: 8 đích, không enum nào thiếu @Keep.` |
+| App, `e14fb0b0` (nhánh chính của app, 2026-12-08) | 13 | Thoát 0: `nav-keep-check: 13 đích, ...` (các đích khác có tham số `String`, `String?`, `Int`, `List<String>`) |
+| Dự án mẫu, `97ab934` | 2 | Thoát 0: `nav-keep-check: 2 đích, ...` |
 
-- **Kết quả trên repo giả** (`<mã thoát>`, số dòng `thiếu @Keep`, số đích):
+- **Kết quả trên repo giả**, các số đúng như câu `expect` của mục 4 (`<mã thoát> <số dòng lỗi> <số dòng bắt đầu bằng chuỗi riêng của ca>`, K3 chỉ hai số đầu). Đếm theo `thiếu @Keep` thay cho `nhưng thiếu @Keep` thì bản đúng 3.1 A cho K2 `0 1 1` và K4 `0 1 1`, vì dòng tóm tắt bị tính: lý do phần dựng đếm theo `nhưng thiếu @Keep`.
 
-| Ca | Bản cũ (chỉ `/src/main/`) | Bản mới | Bản đọc cả tập nguồn test (để đối chứng) |
-| --- | --- | --- | --- |
-| K1 | 1, 1 dòng `feature/a/src/main/kotlin/a/ScreenKind.kt:2: enum ScreenKind là tham số của đích ScreenDestination ...`, 1 đích | như bản cũ | không chạy riêng |
-| K2 | 0, 0, 2 đích | như bản cũ | không chạy riêng |
-| K3 | 1, 2 dòng (`Enums.kt:3` `Kind` của `KindGraph`, `Enums.kt:1` `Mode` của `ModesDestination`), 2 đích | như bản cũ | không chạy riêng |
-| K4 | 0, 0, 1 đích | như bản cũ | 1, 1 dòng (`Free` của `TestDestination`), 2 đích |
-| K6 | 0, 0, 1 đích (bỏ sót `src/staging`) | 1, 1 dòng `app/src/staging/kotlin/a/Tool.kt:1: enum Tool là tham số của đích ToolDestination ...`, 1 đích | 1, 2 dòng (thêm `Other` của `OtherDestination`), 2 đích |
+| Ca | Mong (mục 4) | Bản đúng 3.1 A | Chỉ đọc `/src/main/` | Đọc cả tập nguồn test | Chỉ nhận `@Keep` ngắn | Script không làm gì | Chưa có script |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | `1 1 1` | `1 1 1` | `1 1 1` | `1 1 1` | `1 1 1` | `0 0 0` | `2 0 0` |
+| K2 | `0 0 1` | `0 0 1` | `0 0 1` | `0 0 1` | `1 1 0` | `0 0 0` | `2 0 0` |
+| K3 | `1 2` | `1 2` (`Enums.kt:1` `Mode` của `ModesDestination`, `Enums.kt:3` `Kind` của `KindGraph`) | `1 2` | `1 2` | `1 2` | `0 0` | `2 0` |
+| K4 | `0 0 1` | `0 0 1` | `0 0 1` | `1 1 0` (`Free` của `TestDestination`) | `0 0 1` | `0 0 0` | `2 0 0` |
+| K6 | `1 1 1` | `1 1 1` | `0 0 0` (bỏ sót `src/staging`) | `1 2 1` (thêm `Other` của `OtherDestination`) | `1 1 1` | `0 0 0` | `2 0 0` |
+
+Bản đúng 3.1 A qua cả năm ca; mỗi biến thể sai làm đỏ ít nhất một ca (chỉ đọc `/src/main/`: K6; đọc cả tập nguồn test: K4, K6; chỉ nhận `@Keep` ngắn: K2; không làm gì: K1, K2, K3, K4, K6).
 
 ## 5. Chấm rủi ro
 

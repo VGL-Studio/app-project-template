@@ -63,7 +63,7 @@ ADR liên quan: ADR-0047 (bộ build và kiểm tra code, quy tắc 6.2 về l�
   - Đầu mỗi job tính tiền ít nhất một phút; `pr-check` cố ý chỉ có một job (chú thích đầu file).
 - Số đo của app (mục 4.1): bước release bị hủy sau 10 tới 15 phút ở mọi lần hết giờ, lần qua mất 10 phút sau cổng 20 phút; tổng cần khoảng 45 tới 50 phút trên `ubuntu-latest`. 90 phút để chừa cho bộ test lớn dần (ở app từ 2434 lên 3356 test trong một phiên). Cái giá: một test treo giữ runner tới 90 phút thay vì 45 (mục 8, câu 1).
 
-**B. `scripts/check.sh` (sửa), vòng lặp từng module (dòng 44 tới 85 hôm nay).**
+**B. `scripts/check.sh` (sửa), vòng lặp từng module (dòng 45 tới 86 hôm nay: từ `for dir in app/ core/*/ feature/*/; do` tới `done`).**
 
 - Trước dòng `calls=`, gom một lần các dòng có lời gọi mà không phải dòng chú thích:
   `code_lines="$({ grep -rh 'captureRoboImage[(]' "${test_dirs[@]}" || true; } | { grep -vE '^[[:space:]]*(//|/\*|\*([[:space:]]|/|$))' || true; })"`
@@ -78,7 +78,7 @@ ADR liên quan: ADR-0047 (bộ build và kiểm tra code, quy tắc 6.2 về l�
 - `docs/ops/failure-playbook.md`:
   - Dòng PB-16, cột Việc phải làm, thay câu "Lần chạy lại vẫn hết giờ: không sửa workflow, dừng task (giữ nhánh và PR), ghi vào Cần người kiểm tra thời gian của từng bước." bằng: lần chạy lại vẫn hết giờ là lỗi hạ tầng, task chưa xong nhưng không bị coi là dừng (`auto-run.md`, mục Tiếp tục task đã dừng): không sửa workflow, giữ nhánh và PR, plan và ticket giữ `approved`, task phụ thuộc bị bỏ qua; ghi vào Cần người kiểm tra thời gian của từng bước (lệnh `gh run view <id> --json jobs` đã có trong dòng) và soạn danh sách chạy nháp với cùng phiên bản plan và tên nhánh. Cột Mẫu, Loại và các câu khác giữ nguyên.
   - Dòng PB-21, cột Việc phải làm, câu nguyên nhân thêm: "hay hai bản build Gradle chạy cùng lúc trong một phiên (`check.sh` nền và phiên con, `auto-run.md` mục Giao bước 3 đến 5)". Cách chữa giữ nguyên.
-- `docs/templates/run.md`, mục Số liệu: thêm dòng `| Thời gian bước "Cổng chất lượng (scripts/check.sh)" và "Build bản release (R8)" của \`pr-check\`, lần chạy dài nhất | T-NNN: cổng; release; thời hạn của job |`, ngay sau dòng "Số vòng CI của từng task". Cột giá trị ghi luôn lệnh đo, để phiên không phải tìm: `gh run view <id> --json jobs --jq '.jobs[] | select(.name == "build-and-test") | .steps[] | select(.name | test("Cổng|release")) | [.name, .startedAt, .completedAt] | @tsv'`. Mục đích: thấy sớm khi gần thời hạn.
+- `docs/templates/run.md`, mục Số liệu: thêm dòng `| Thời gian bước "Cổng chất lượng (scripts/check.sh)" và "Build bản release (R8)" của \`pr-check\`, lần chạy dài nhất | T-NNN: cổng; release; thời hạn của job |`, ngay sau dòng "Số vòng CI của từng task". Lệnh đo không đặt trong ô của bảng (nó có nhiều dấu `|`, bảng sẽ vỡ) mà trong một chú thích mới ngay trên bảng, sau chú thích "Đầu vào để hiệu chỉnh ..." có sẵn, để phiên không phải tìm: `<!-- Thời gian bước của pr-check: gh run view <id> --json jobs --jq '.jobs[] | select(.name == "build-and-test") | .steps[] | select(.name | test("Cổng|release")) | [.name, .conclusion, .startedAt, .completedAt] | @tsv'. Bước có conclusion "skipped" ghi "bỏ qua", không ghi 0 phút; bước "cancelled" ghi "hết giờ". -->`. Cột `.conclusion` để bước bị bỏ qua (ví dụ bước release khi PR không đổi thư viện hay tệp build) không bị ghi là 0 phút. Mục đích: thấy sớm khi gần thời hạn.
 - `docs/auto-run.md`:
   - Bước 5, bảng quy tắc của `check.sh`, dòng lời gọi chụp ảnh không ghi đường dẫn: thêm "Dòng chú thích (bắt đầu bằng `//`, `/*`, `* `, `*/` hay chỉ `*`) không tính."
   - Mục Kiểm tra build ở chế độ nền, ý 3: "Chưa chạy Gradle" thành "Chưa chạy Gradle, và chưa giao bước 3 đến 5 cho phiên con". Ý 4: "Trước lần chạy Gradle đầu tiên của task" thêm "(của phiên chính hay phiên con)".
@@ -94,7 +94,7 @@ ADR liên quan: ADR-0047 (bộ build và kiểm tra code, quy tắc 6.2 về l�
 | Sửa | `scripts/check.sh` | Bỏ dòng chú thích khi đếm lời gọi và lấy đường dẫn (3.1 B) |
 | Sửa | `scripts/tests/run.sh` | Phần dựng và các test của mục 4 |
 | Sửa | `docs/ops/failure-playbook.md` | Dòng PB-16 (Việc phải làm), dòng PB-21 (nguyên nhân) |
-| Sửa | `docs/templates/run.md` | Mục Số liệu: dòng thời gian bước của `pr-check` |
+| Sửa | `docs/templates/run.md` | Mục Số liệu: dòng thời gian bước của `pr-check`, chú thích có lệnh đo ngay trên bảng |
 | Sửa | `docs/auto-run.md` | Bước 5 (bảng quy tắc), mục Kiểm tra build ở chế độ nền, mục Giao bước 3 đến 5 |
 
 Nơi đọc file bị đổi (`scripts/plan-check.py`, quy tắc 2). Không file nào dưới đây phải sửa:
@@ -103,7 +103,7 @@ Nơi đọc file bị đổi (`scripts/plan-check.py`, quy tắc 2). Không file
 - `scripts/check.sh` được chạy hay nhắc bởi `.github/workflows/pr-check.yml`, `.github/workflows/main-guard.yml` (bước "Cổng chất lượng": cách gọi không đổi), `scripts/main-guard-verified.sh`, `scripts/ui-test-needed.sh` (danh sách tệp của cổng: tệp nằm sẵn trong đó, nên `main-guard` của commit merge chạy `full`), `scripts/merge-if-green.sh`, `scripts/local-setup.sh`, `scripts/runner-check.sh`, `scripts/plan-check.py`, `scripts/failure-kind.sh`, `scripts/tests/run.sh` (nhắc tên, không đọc dòng đếm), `app/src/test/kotlin/com/vglstudio/template/ProductionPropertiesTest.kt` (nhắc tên), `scripts/env-canary.sh` (chạy `check.sh` trên nhánh chính, chỉ đọc mã thoát), `scripts/cloud-env-check.sh`, `scripts/design-compare.sh`, `scripts/new-app.sh`, `scripts/template-sync.sh`, `scripts/ui-test-on-emulator.sh` (nhắc tên trong chú thích hay thông báo). `scripts/plan-check.py`, quy tắc 9, kiểm lời gọi trong plan theo cách riêng của nó, không gọi `check.sh`.
 - `scripts/tests/run.sh` được chạy hay nhắc bởi `.github/workflows/pr-check.yml`, `.github/workflows/main-guard.yml`, `scripts/check.sh`, `scripts/local-setup.sh`, `scripts/main-guard-verified.sh`, `scripts/merge-if-green.sh`, `app/src/test/kotlin/com/vglstudio/template/ProductionPropertiesTest.kt`, và log chép lại `scripts/tests/playbook/PB-23.log`. Plan chỉ thêm test, không đổi cách gọi hay tên file.
 - `docs/ops/failure-playbook.md` được `scripts/failure-kind.sh` đọc (cột Mẫu và Loại, thứ tự dòng): plan không đổi cột Mẫu, Loại hay thứ tự, nên các câu `playbook:` có sẵn (PB-16, PB-21, "every row has a log file") giữ nguyên. Các script khác chỉ nhắc đường dẫn trong thông báo.
-- `docs/templates/run.md` được `scripts/tests/run.sh` đọc ở một câu (mục Cần người kiểm tra có dòng `- [ ]`): plan chỉ thêm một dòng vào mục Số liệu.
+- `docs/templates/run.md` được `scripts/tests/run.sh` đọc ở một câu (mục Cần người kiểm tra có dòng `- [ ]`): plan chỉ thêm một dòng bảng và một dòng chú thích `<!-- ... -->` vào mục Số liệu.
 - `docs/auto-run.md` được nhắc bằng đường dẫn trong chú thích và thông báo của nhiều script và workflow (ví dụ `scripts/wait-run.sh`, `scripts/save-branch.sh`, `scripts/push-on-commit.sh`, `scripts/failure-kind.sh`, `.github/workflows/resume-run.yml`, `.github/workflows/device-session.yml`, `.github/workflows/start-run.yml`, `scripts/auto-start-check.py`, `scripts/cloud-env-check.sh`, `scripts/cloud-setup.sh`, `scripts/main-guard-status.sh`, `scripts/resume-check.py`, `scripts/run-check.py`, `scripts/run-watchdog.py`, `scripts/schedule-idle.py`, `scripts/status.py`, log chép lại `scripts/tests/playbook/PB-17.log`); không script nào mở hay đọc nội dung tệp, chỉ trỏ tới bước hay mục. Plan không đổi tên mục nào, chỉ sửa câu trong bước 5 và hai mục nêu trên.
 
 ### 3.3. Cờ tính năng, quảng cáo, dữ liệu, quyền, thư viện
@@ -210,7 +210,7 @@ Không cần theo quy tắc (E dưới 2). Đã chạy thử để có số đo 
 
 ## 7. Điều kiện dừng riêng
 
-- PR của task hết giờ ở `build-and-test` với thời hạn mới: làm theo dòng PB-16 mới. Chạy lại job một lần; lần chạy lại vẫn hết giờ thì coi là lỗi hạ tầng, task chưa xong nhưng không bị coi là dừng: không nâng thời hạn thêm, giữ nhánh và PR, plan và ticket giữ `approved`, task phụ thuộc bị bỏ qua, ghi thời gian từng bước vào Cần người kiểm tra và soạn danh sách chạy nháp với cùng phiên bản plan và tên nhánh.
+- PR của task hết giờ ở `build-and-test` với thời hạn mới: làm theo dòng PB-16 mới. Trước hết tìm bước bị hủy bằng lệnh có trong dòng (`gh run view <id> --json jobs --jq '.jobs[].steps[] | select(.conclusion == "cancelled") | .name'`). Bước bị hủy khác "Build bản release (R8)", ví dụ "Cổng chất lượng" (test treo): lỗi thật, xử lý như loại `that` (tính vào 3 lần sửa), không chạy lại, không coi là lỗi hạ tầng. Bước bị hủy là "Build bản release (R8)": chạy lại riêng job đỏ một lần (`rerun-failed-jobs`, không tính vào 3 lần sửa); lần chạy lại vẫn hết giờ ở bước đó thì coi là lỗi hạ tầng, task chưa xong nhưng không bị coi là dừng: không nâng thời hạn thêm, giữ nhánh và PR, plan và ticket giữ `approved`, task phụ thuộc bị bỏ qua, ghi thời gian từng bước vào Cần người kiểm tra và soạn danh sách chạy nháp với cùng phiên bản plan và tên nhánh.
 - Câu `expect` có sẵn nào của `pr-check:`, `main-guard-verified:` hay `playbook:` đỏ: dừng, vì plan không định đổi hành vi mà các câu đó kiểm.
 
 ## 8. Câu hỏi cho người duyệt

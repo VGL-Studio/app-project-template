@@ -30,7 +30,7 @@ Ba trong bốn việc của issue `from-app` #587 (app Pocawall, bài học L-20
 - `pr-check.yml`: nâng thời hạn của `build-and-test`; test trong `scripts/tests/run.sh`.
 - `docs/ops/failure-playbook.md`: dòng PB-16 khớp `auto-run.md` mục Tiếp tục task đã dừng; dòng PB-21 nêu thêm nguyên nhân hai bản build cùng lúc.
 - `docs/templates/run.md`, mục Số liệu: ghi thời gian bước "Cổng chất lượng" và "Build bản release (R8)" trên CI.
-- `scripts/check.sh`: bỏ qua dòng chú thích (`//`, `/*`, dòng KDoc `* `) khi đếm lời gọi và khi lấy đường dẫn ảnh chuẩn; test trong `scripts/tests/run.sh`; bảng quy tắc ở `auto-run.md` bước 5.
+- `scripts/check.sh`: bỏ qua dòng chú thích (sau khoảng trắng đầu dòng là `//`, `/*`, dòng KDoc `* ...`, dòng ` */` hay dòng ` *` rỗng; dòng code bắt đầu bằng `*` đi liền chữ như `*arrayOf(...)` vẫn đếm) khi đếm lời gọi và khi lấy đường dẫn ảnh chuẩn; test trong `scripts/tests/run.sh`; bảng quy tắc ở `auto-run.md` bước 5.
 - `docs/auto-run.md`: mỗi lúc chỉ một lệnh Gradle trong phiên (phiên chính và phiên con); chưa giao bước 3 đến 5 khi `check.sh` đầu phiên chưa xong.
 
 **Không bao gồm:**
