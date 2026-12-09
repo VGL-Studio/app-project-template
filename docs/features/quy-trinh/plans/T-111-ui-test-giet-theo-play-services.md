@@ -335,6 +335,8 @@ Không cần (E dưới 2): nạp một script Python khác bằng `importlib` �
 - Không thêm PB-24 vào `INFRA_PB` và không cho lần chạy cuối bị giết thành `green` hay `infra` dưới bất kỳ lý do nào: trái ADR-0043 khi chưa có ADR mới (mục 8, câu 1).
 - Không chép biểu thức `KILLED_WITH` vào script kết luận. Nạp từ `device-scenario.py` không chạy được trên CI thì dừng, không chuyển sang chép.
 
+**Rollback.** Gỡ thay đổi bằng `git revert` commit code của bước 4 (`scripts/ui-test-verdict.sh`, `.github/workflows/main-guard.yml`, `scripts/ui-test-needed.sh`, dòng PB-24 của `docs/ops/failure-playbook.md`). Commit test của bước 3 (`scripts/tests/run.sh`, `scripts/tests/playbook/PB-24.log`) đi riêng và revert theo ngay sau, vì không có code thì K1, K5, K6, K8 tới K11 và test "every row has a log file" đỏ. Sau merge, PR là một commit squash trên nhánh chính (`merge-if-green.sh`): revert commit đó gỡ cả hai phần. Commit revert đổi `main-guard.yml`, nên cần token có quyền `workflow` như lúc làm (mục 8, câu 4). Không có dữ liệu, cấu hình hay issue nào phải chuyển đổi: kết luận của các lần chạy cũ giữ nguyên, lần chạy sau revert kết luận như trước plan.
+
 ## 8. Câu hỏi cho người duyệt
 
 1. **Cả hai lần chạy đều bị giết.** ADR-0043 ghi app dừng luôn là `red` và liệt kê đủ danh sách trắng `infra`, nên plan giữ `red` (mở `main-broken`), chỉ thêm PB-24 vào lý do. Dòng PB-24 bảo phiên làm theo bước 9 như mọi `main-broken`. Play services thường chỉ khởi động lại một lần sau khi emulator khởi động, nên lần chạy lại hiếm khi gặp lại. Đề xuất: giữ như plan; gặp thật ở app thì viết ADR mới thay ADR-0043 cho phép `infra` ở trường hợp này.
