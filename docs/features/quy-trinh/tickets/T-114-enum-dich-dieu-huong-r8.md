@@ -5,13 +5,13 @@ feature: quy-trinh
 spec:                        # ticket quy trình: nguồn là issue from-app #587 (app Pocawall, bài học L-008 của app); không có spec nghiệp vụ
 scenarios: []
 owner: Nhật
-status: planned              # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
+status: approved              # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
 risk: high                   # sửa scripts/tests/run.sh (chạy trong cổng chất lượng) và CLAUDE.md: điểm chặn 7, duyệt chéo
 size: M
 depends_on: []
 sprint:
 plan: docs/features/quy-trinh/plans/T-114-enum-dich-dieu-huong-r8.md
-auto_run:                    # để trống
+auto_run: false              # làm có người theo dõi, dev tuanldas quyết 2026-12-09
 created: 2026-12-09
 ---
 

@@ -1,16 +1,16 @@
 ---
 ticket: T-113
 title: Thời hạn của pr-check, captureRoboImage trong dòng chú thích, không chạy hai bản build Gradle cùng lúc
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # chạm điểm chặn 7, không tính điểm
 risk_level: high             # low | medium | high
 token_estimate: 22.2M        # cỡ M, số gợi ý 22.2M của scripts/token-usage.py estimate (2026-12-09, trung vị 40 task M); không chỉnh
 blocking_points: [ci]
-run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # dự kiến: tuanldas
-approved_at:
+run_order: 1                 # trước T-114, dev tuanldas nhận theo đề xuất 2026-12-09
+reviewer: tuanldas           # chủ ticket Nhật chưa duyệt, xác nhận sau (mục 9)
+cross_reviewer: tuanldas     # dev tuanldas giữ cả hai vai do dev quyết, lệch khỏi quy tắc duyệt chéo (mục 9)
+approved_at: 2026-12-09
 lane:                        # để trống: phiên tự chạy
 ---
 
@@ -222,8 +222,8 @@ Không cần theo quy tắc (E dưới 2). Đã chạy thử để có số đo 
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tuanldas>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** tuanldas, **duyệt chéo:** tuanldas
+- **Ghi chú:** AI ghi theo lời dev tuanldas, nguyên văn: "nhận hết" (2026-12-09, trả lời các câu ở mục 8); "oke" (review trên GitHub, 2026-12-09T04:38Z); "Bạn cứ merge đi ko sao" (2026-12-09). Chủ ticket Nhật chưa duyệt; dev tuanldas quyết định merge không chờ, Nhật xác nhận sau. Đây là lệch khỏi quy tắc duyệt chéo của `docs/risk-scoring.md` (nhóm có hai dev), do dev quyết. Trả lời mục 8 theo đề xuất: câu 1, thời hạn 90 phút, không thêm `timeout-minutes` riêng cho bước "Cổng chất lượng"; câu 2, không tách bước release thành job riêng; câu 3, theo đề xuất: chỉ thêm câu nguyên nhân vào PB-21, không sửa câu "dừng task" của PB-11 hay PB-21; câu 4, dòng Áp dụng của L-202 ghi theo đề xuất, sau khi cả T-113 và T-114 merge, #592 chưa merge thì ghi vào mô tả PR và báo cáo. Thứ tự chạy theo đề xuất: `run_order` 1, trước T-114. Ticket ghi `auto_run: false` (làm có người theo dõi, như mục 6 cho phép).
 
 ## 10. Nhật ký thực hiện

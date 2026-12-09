@@ -1,16 +1,16 @@
 ---
 ticket: T-114
 title: Enum làm tham số của đích điều hướng phải có @Keep, kiểm bằng script trong cổng chất lượng
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # chạm điểm chặn 7, không tính điểm
 risk_level: high             # low | medium | high
 token_estimate: 22.2M        # cỡ M, số gợi ý 22.2M của scripts/token-usage.py estimate (2026-12-09, trung vị 40 task M); không chỉnh
 blocking_points: [ci]
-run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # dự kiến: tuanldas
-approved_at:
+run_order: 2                 # sau T-113, dev tuanldas nhận theo đề xuất 2026-12-09
+reviewer: tuanldas           # chủ ticket Nhật chưa duyệt, xác nhận sau (mục 9)
+cross_reviewer: tuanldas     # dev tuanldas giữ cả hai vai do dev quyết, lệch khỏi quy tắc duyệt chéo (mục 9)
+approved_at: 2026-12-09
 lane:                        # để trống: phiên tự chạy
 ---
 
@@ -201,8 +201,8 @@ Bản đúng 3.1 A qua cả năm ca; mỗi biến thể sai làm đỏ ít nhấ
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tuanldas>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** tuanldas, **duyệt chéo:** tuanldas
+- **Ghi chú:** AI ghi theo lời dev tuanldas, nguyên văn: "nhận hết" (2026-12-09, trả lời các câu ở mục 8); "oke" (review trên GitHub, 2026-12-09T04:38Z); "Bạn cứ merge đi ko sao" (2026-12-09). Chủ ticket Nhật chưa duyệt; dev tuanldas quyết định merge không chờ, Nhật xác nhận sau. Đây là lệch khỏi quy tắc duyệt chéo của `docs/risk-scoring.md` (nhóm có hai dev), do dev quyết. Trả lời mục 8 theo đề xuất: câu 1, `ui-test` chạy bản đã qua R8 để một ticket riêng khi gặp lỗi R8 lúc chạy lần nữa; câu 2, script chỉ nhận `@Keep`, không nhận luật `-keep`; câu 3, không kiểm tham số kiểu lớp tự viết. Thứ tự chạy theo đề xuất: `run_order` 2, sau T-113. Ticket ghi `auto_run: false` (làm có người theo dõi, như mục 6 cho phép).
 
 ## 10. Nhật ký thực hiện
