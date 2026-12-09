@@ -56,6 +56,11 @@ Finds, from the plan alone, the mistakes that otherwise stop a task in the middl
      docs/lessons.md, its own plan file and its ticket out of section 3.2: the session writes the lesson status, the
      plan log and the statuses through the report pull request (docs/auto-run.md, steps 7 and 10, section 4), not
      the task pull request. Only a warning; done and stopped plans are left alone.
+ 15. A draft or approved plan does not write a code step or a control mutation as a shell command that edits a file
+     in place (perl -pi, perl -0pi, perl -i.bak, sed -i, sed --in-place; L-197): the command classifier of an
+     auto-mode session refuses such commands and the task stops. The plan describes the change as file, old text
+     and new text, and the session makes it with the file edit tools (CLAUDE.md, Quy ước code). Only a warning,
+     naming each command: making the same change with the edit tools is not a deviation from the plan.
 PLAN_CHECK_ROOT overrides the repository root (tests). Messages are in Vietnamese for the team.
 """
 
@@ -342,6 +347,17 @@ def scenario_runner():
 # Rule 12: $TMPDIR or ${TMPDIR} with no default; ${TMPDIR:-/tmp} and $TMPDIR_X do not match.
 BARE_TMPDIR = re.compile(r"\$(?:TMPDIR(?!\w)|\{TMPDIR\})")
 
+# Rule 15: perl or sed with an in-place switch among the switches that follow the command name. A perl switch cluster
+# made of the switches that take no argument (-0, -a, -l, -n, -p, -w, digits) reaching -i, as in -pi, -0pi, -i.bak;
+# -MList::Util is a module, not -i. A sed cluster of -n, -E, -r, -s, -u, -z reaching -i, or --in-place.
+IN_PLACE_EDIT = re.compile(r"\b(?:perl(?:\s+-\S+)*?\s+-[0-9alnpw]*i|sed(?:\s+-\S+)*?\s+(?:-[nErsuz]*i|--in-place))\S*")
+
+
+def in_place_edits(text):
+    """Rule 15: the distinct shell commands of the plan that edit a file in place, in order of first use."""
+    return list(dict.fromkeys(match.group(0) for match in IN_PLACE_EDIT.finditer(text)))
+
+
 MANUAL_PLACE = re.compile(r"\((emulator|máy thật|người):([^)]*)\)", re.I)
 
 
@@ -529,6 +545,13 @@ def check(plan_path):
         errors.append("quy tắc 13: plan sửa code Kotlin nhưng thiếu mục 3.5 (Hành vi đã có bị đổi). Chạy "
                       "scripts/existing-tests.py <plan>, ghi test có sẵn kiểm hành vi plan đổi và câu nào đổi, "
                       "hoặc ghi \"Không có\" (ADR-0031, L-106).")
+    edits = in_place_edits(text) if status in ("draft", "approved") else []
+    if edits:
+        warnings.append(
+            "quy tắc 15: plan ghi lệnh shell sửa tệp tại chỗ (" + ", ".join(f"`{e}`" for e in edits) + "). Bộ phân "
+            "loại lệnh của phiên ở chế độ auto từ chối các lệnh này. Mô tả thay đổi bằng tệp, chữ cũ nguyên văn và "
+            "chữ mới; phiên làm bằng công cụ sửa tệp và trả đột biến bằng git checkout -- <tệp> (CLAUDE.md, mục "
+            "Quy ước code; docs/CLAUDE.md, mục Khi viết plan; L-197).")
     warnings += ticket_status_problems(fields)
     warnings += report_file_problems(plan_path, fields, listed)
     (errors if status == "draft" else warnings).extend(manual_test_problems(text, listed))

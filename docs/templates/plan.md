@@ -38,6 +38,8 @@ ADR liên quan: <ADR-NNNN, ...>
 
 <!-- Plan phiên bản 2 trở lên của task đã dừng: ghi thêm dòng "Cách tiếp tục: tiếp tục trên nhánh <tên>, PR #<số>" hoặc "Cách tiếp tục: làm lại từ đầu" (auto-run.md, mục Tiếp tục task đã dừng). -->
 
+<!-- Thay đổi cụ thể ở một tệp có sẵn ghi bằng tệp, chữ cũ nguyên văn và chữ mới, không ghi lệnh shell sửa tệp tại chỗ: phiên làm bằng công cụ sửa tệp (CLAUDE.md, mục Quy ước code; scripts/plan-check.py, quy tắc 15). -->
+
 <Mô tả hướng kỹ thuật: cấu trúc ViewModel, nguồn dữ liệu, luồng trạng thái, điều hướng. Nêu mẫu có sẵn trong dự án mà plan sẽ làm theo.>
 
 ### 3.2. Danh sách file
@@ -99,6 +101,7 @@ Mỗi dòng dưới đây phải đủ cụ thể để viết được test nga
 Plan sửa lỗi: ghi số đo thật trên code hiện tại (chạy test tạm, không commit) và lý do thất bại đã thấy, không đoán.
 Khung test tái hiện được lỗi gốc: cùng chiều rộng, chiều cao như nơi phát hiện.
 Test kiểm giá trị mặc định thường qua trên khung rỗng: ghi sẵn bước đối chứng (ghi rồi đọc lại, dữ liệu đúng cạnh dữ liệu sai).
+Đột biến đối chứng (đổi tạm code để thấy test đỏ): ghi tệp, chữ cũ nguyên văn và chữ mới, không ghi lệnh shell sửa tệp tại chỗ; phiên đổi bằng công cụ sửa tệp, chạy `git diff --stat -- <tệp>`, rồi trả về bằng `git checkout -- <tệp>` (docs/CLAUDE.md, mục Khi viết plan).
 Nút chữ trên nền khác màu: có test đo màu chữ của nút trên ảnh vẽ ra, không chỉ dựa vào ảnh chuẩn.
 Ghi lại ảnh chuẩn đã có (plan cho phép, mục 3.2): lệnh ghi ảnh kèm `--rerun` của task test như `CLAUDE.md`, mục Lệnh, rồi `git status --short -- '*/src/test/screenshots/*'` chỉ được đổi các ảnh của mục 3.2.
 Test trên emulator chỉ kiểm tra trạng thái ổn định sau khi chờ có giới hạn, không khẳng định màn hình thoáng qua (CLAUDE.md, bước 10).
