@@ -1,16 +1,16 @@
 ---
 ticket: T-112
 title: Commit test có ảnh chuẩn mới vẫn chạy hết test trên CI, có bằng chứng test viết trước đỏ
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 7
 risk_level: high
 token_estimate: 7.4M
 blocking_points: [ci]
 run_order:
-reviewer: Nhật
-cross_reviewer: tuanldas
-approved_at:
+reviewer: tuanldas           # chủ ticket Nhật chưa duyệt, xác nhận sau (mục 9)
+cross_reviewer: tuanldas     # dev tuanldas giữ cả hai vai do dev quyết, lệch khỏi quy tắc duyệt chéo (mục 9)
+approved_at: 2026-12-09
 lane:
 ---
 
@@ -305,8 +305,8 @@ Mỗi dòng "Kiểm tra thủ công" ghi nơi chạy (L-085).
 
 ## 9. Quyết định duyệt
 
-- **Quyết định:**
-- **Người duyệt:** **duyệt chéo:**
-- **Ghi chú:**
+- **Quyết định:** Duyệt
+- **Người duyệt:** tuanldas, **duyệt chéo:** tuanldas
+- **Ghi chú:** AI ghi theo lời dev tuanldas, nguyên văn: "nhận hết" (2026-12-09, trả lời các câu ở mục 8); "oke" (review trên GitHub, 2026-12-09T04:38Z); "Bạn cứ merge đi ko sao" (2026-12-09). Chủ ticket Nhật chưa duyệt; dev tuanldas quyết định merge không chờ, Nhật xác nhận sau. Đây là lệch khỏi quy tắc duyệt chéo của `docs/risk-scoring.md` (nhóm có hai dev), do dev quyết. Trả lời mục 8 theo đề xuất: câu 1, phương án A, tài liệu nói không thêm ảnh giữ chỗ; câu 2, giữ `auto_run: false`, plan, ticket và `docs/lessons.md` đi chung PR của task; câu 3, để nguyên, `main-guard` chạy lại cổng một lần trước khi đỏ, không sửa `scripts/failure-kind.sh`; câu 4, chấp nhận, không sửa `.github/`; câu 5, giữ như hiện nay: lần đỏ chỉ vì thiếu ảnh chuẩn vẫn tính vào 3 lần sửa, không thêm câu vào bước 8 của `docs/auto-run.md`.
 
 ## 10. Nhật ký thực hiện
