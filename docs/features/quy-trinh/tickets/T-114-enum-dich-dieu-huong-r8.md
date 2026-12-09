@@ -25,7 +25,7 @@ App thêm đích `PolicyDestination(val document: PolicyDocument)` với tham s�
 
 ## Phạm vi
 
-- Script mới `scripts/nav-keep-check.py`: tìm kiểu enum làm tham số của đích dùng trong `composable<X>`, `dialog<X>` hay `navigation<X>` ở mã chính (`src/main`), báo lỗi khi khai báo enum thiếu `@Keep`; nhận cả `List<Enum>` và kiểu nullable.
+- Script mới `scripts/nav-keep-check.py`: tìm kiểu enum làm tham số của đích dùng trong `composable<X>`, `dialog<X>` hay `navigation<X>` ở mã vào bản build (mọi tập nguồn `src/<tập nguồn>/` như `src/main`, `src/staging`, trừ tập nguồn test), báo lỗi khi khai báo enum thiếu `@Keep`; nhận cả `List<Enum>` và kiểu nullable.
 - `scripts/tests/run.sh`: test của script trên repo giả, và một câu chạy script trên chính repo (trong app, đó là chỗ cổng chất lượng bắt lỗi).
 - `CLAUDE.md`: một câu ở bước 6 của Viết một feature mới, một dòng ở mục Lệnh.
 - `docs/CLAUDE.md`, mục Khi viết plan: một gạch về đích có tham số enum.
