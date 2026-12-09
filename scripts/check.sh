@@ -9,7 +9,10 @@
 # explicit path: captureRoboImage("src/test/screenshots/<Name>.png"). From those paths:
 #   - every expected image exists: verify them all;
 #   - some images are missing:
-#       in CI   -> fail (reference images must be committed with the PR);
+#       in CI   -> still run the whole gate, with the screenshot check of that module, then fail (reference
+#                  images must be committed with the PR). The tests of a test-first commit run; the test of
+#                  each missing image fails, and Roborazzi writes the image CI draws to
+#                  <module>/build/outputs/roborazzi/<Name>_actual.png, which pr-check uploads.
 #       locally -> record the module, then restore the existing reference images byte for byte,
 #                  so only the missing images are added and existing ones are never overwritten.
 #
@@ -72,7 +75,10 @@ for dir in app/ core/*/ feature/*/; do
   if [ "${#module_missing[@]}" -eq 0 ]; then
     screenshot_tasks+=("${module}:verifyRoborazzi${variant}")
   elif in_ci; then
+    # Verify the module anyway: the test of each missing image fails with "The original file (...) was not
+    # found" and Roborazzi writes the image CI draws to build/outputs/roborazzi/<Name>_actual.png.
     missing+=("${module_missing[@]}")
+    screenshot_tasks+=("${module}:verifyRoborazzi${variant}") # also for missing images, see above
   else
     # Keep a copy of the existing reference images, record the module, then put the copies back.
     backup="$(mktemp -d)"
@@ -85,14 +91,8 @@ for dir in app/ core/*/ feature/*/; do
   fi
 done
 
-if [ "${#missing[@]}" -gt 0 ]; then
-  for image in "${missing[@]}"; do
-    echo "::error::Thiếu ảnh chuẩn ${image}. Chạy scripts/check.sh trên máy để ghi ảnh mới, xem ảnh và commit cùng PR."
-  done
-  exit 1
-fi
-
 echo "== Quality gate: module rules, ktlint, unit tests, screenshots, lint, staging build"
+gate_status=0
 "${GRADLE[@]}" --continue \
   checkModuleDependencies \
   ktlintCheck \
@@ -100,7 +100,17 @@ echo "== Quality gate: module rules, ktlint, unit tests, screenshots, lint, stag
   testStagingDebugUnitTest \
   ${screenshot_tasks[@]+"${screenshot_tasks[@]}"} \
   :app:lintStagingDebug \
-  :app:assembleStagingDebug
+  :app:assembleStagingDebug || gate_status=$?
+
+# Missing reference images fail CI after the gate ran, so a test-first commit shows which tests fail and why.
+if [ "${#missing[@]}" -gt 0 ]; then
+  for image in "${missing[@]}"; do
+    actual="${image%%/src/test/screenshots/*}/build/outputs/roborazzi/$(basename "${image}" .png)_actual.png"
+    echo "::error::Thiếu ảnh chuẩn ${image}. Ảnh CI vẽ: ${actual} trong artifact build-and-test-reports, lấy ở lần chạy của commit có code của màn; xem ảnh, chép về ${image} và commit cùng PR, hoặc chạy scripts/check.sh trên máy để ghi ảnh mới."
+  done
+  exit 1 # missing reference images fail CI even when the gate passed
+fi
+[ "${gate_status}" -eq 0 ] || exit "${gate_status}"
 
 scripts/test-summary.sh jvm
 
