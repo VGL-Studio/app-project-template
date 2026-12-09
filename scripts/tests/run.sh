@@ -6792,6 +6792,15 @@ nav_keep_file K1 "$nk_main/ScreenKind.kt" '@Serializable' 'enum class ScreenKind
 expect "nav-keep-check: an enum argument of a composable destination without @Keep fails" "1 1 1" \
   "$(nav_keep K1) $(nav_keep_starts K1 \
     'feature/a/src/main/kotlin/a/ScreenKind.kt:2: enum ScreenKind là tham số của đích ScreenDestination')"
+# A default value holding "//" in a string, before an enum parameter on the same line: read as a string, the enum after
+# it is still an argument; read as a comment, the rest of the line and so the enum would be lost.
+nav_keep_file K7 "$nk_main/Nav.kt" '@Serializable' \
+  'data class LinkDestination(val url: String = "https://example.com", val mode: LinkMode)' \
+  'fun NavGraphBuilder.link() { composable<LinkDestination> { } }'
+nav_keep_file K7 "$nk_main/LinkMode.kt" 'enum class LinkMode { A }'
+expect "nav-keep-check: an enum parameter after a string holding // on the same line without @Keep fails" "1 1 1" \
+  "$(nav_keep K7) $(nav_keep_starts K7 \
+    'feature/a/src/main/kotlin/a/LinkMode.kt:1: enum LinkMode là tham số của đích LinkDestination')"
 # The same as K1 with @Keep, once among other annotations and modifiers, once with its full name.
 nav_keep_file K2 "$nk_main/Nav.kt" '@Serializable' 'data class ScreenDestination(val kind: ScreenKind)' \
   '@Serializable' 'data class ModeDestination(val mode: Mode)' 'fun NavGraphBuilder.screen() {' \
