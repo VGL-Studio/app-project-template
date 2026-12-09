@@ -5,7 +5,7 @@ feature: quy-trinh
 spec:                        # ticket quy trình: nguồn là bài học L-201 (issue from-app #586); không có spec nghiệp vụ
 scenarios: []
 owner: Nhật
-status: approved              # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
+status: on-staging            # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
 risk: high                   # sửa scripts/check.sh (cổng chất lượng): điểm chặn 7, plan rủi ro cao, duyệt chéo
 size: S
 depends_on: []

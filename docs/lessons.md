@@ -1630,8 +1630,8 @@ Bài học L-001 tới L-031, ghi trong lúc xây dựng dự án mẫu, đã ch
 - **Chuyện gì:** Commit test có screenshot test của ảnh mới làm `scripts/check.sh` dừng ở bước kiểm thiếu ảnh, trước khi chạy test, nên khi bằng chứng lấy từ CI thì test viết trước chỉ được kết luận đỏ bằng đọc mã. Một task đẩy commit test cùng commit code nên không có lần chạy nào trên commit test. Hai task khác thêm ảnh giữ chỗ (bản sao một ảnh có sẵn) trong lượt CI đầu: CI chạy hết test, test mới đỏ đúng lý do, ảnh giữ chỗ đỏ; rồi ảnh `_actual.png` do CI Linux vẽ thay ảnh giữ chỗ.
 - **Bằng chứng:** RUN-20261203-01 của app (commit `718606f`, `7bc713a`; cách ảnh giữ chỗ ở hai task sau); bài học L-018 của app.
 - **Đề xuất sửa:** chọn một: `scripts/check.sh` vẫn chạy test khi thiếu ảnh rồi mới báo lỗi; hoặc ghi cách ảnh giữ chỗ vào `docs/auto-run.md` bước 3 (và `CLAUDE.md` mục Lệnh, phần ảnh chuẩn). Cả hai cách đều nhắc không đẩy commit test cùng commit code khi bằng chứng test viết trước lấy từ CI.
-- **Trạng thái:** accepted (người phụ trách dự án mẫu nhận qua dev tuanldas trong phiên có người theo dõi, 2026-12-08: "oke làm luôn tôi hỏi và xác nhận rồi")
-- **Áp dụng:** chưa
+- **Trạng thái:** applied (accepted, người phụ trách dự án mẫu nhận qua dev tuanldas trong phiên có người theo dõi, 2026-12-08: "oke làm luôn tôi hỏi và xác nhận rồi"; PR #599 merge)
+- **Áp dụng:** PR #599: trên CI, `scripts/check.sh` vẫn kiểm ảnh module thiếu ảnh, chạy hết cổng rồi mới báo từng ảnh thiếu kèm đường dẫn `_actual.png` trong artifact `build-and-test-reports` và luôn thoát 1; test T1 tới T7 trong `scripts/tests/run.sh` với `gradlew` giả, hai đột biến đối chứng; `docs/auto-run.md` bước 3 (ngoại lệ đẩy commit test một mình và chờ `pr-check` của nó khi bằng chứng đỏ lấy từ CI, ảnh chuẩn mới lấy từ `_actual.png` của lần chạy commit code, không thêm ảnh giữ chỗ), lời giao tối thiểu cho phiên con, bảng bước 5; `CLAUDE.md` mục Lệnh.
 
 ### L-202. CI và script: thời hạn `pr-check`, `captureRoboImage(` trong chú thích, đích điều hướng có tham số enum bị R8 bỏ, `check.sh` nền cùng phiên con
 
