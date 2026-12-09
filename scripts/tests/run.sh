@@ -6765,6 +6765,75 @@ expect "secret-scan: fake, placeholder and short MAX ad units pass" 0 \
 expect "secret-scan: this repository has no real ad IDs or keys" 0 \
   "$(python3 -I scripts/secret-scan.py > /dev/null; echo $?)"
 
+# nav-keep-check.py: an enum class that a navigation destination takes as an argument must carry @Keep, or R8 renames
+# it in the release build and the app stops when it builds the navigation graph. The last test runs the script on this
+# repository: in an app, that is where the quality gate catches a destination whose enum has no @Keep.
+mkdir -p "$work/nav-keep"
+nav_keep_file() { # <case> <path under the case root> <line>...; writes the lines as one Kotlin file
+  local file="$work/nav-keep/$1/$2"
+  mkdir -p "$(dirname "$file")"
+  printf '%s\n' "${@:3}" > "$file"
+}
+nav_keep() { # <case>; prints the exit code and the number of error lines
+  local code=0
+  NAV_KEEP_ROOT="$work/nav-keep/$1" python3 -I scripts/nav-keep-check.py > "$work/nav-keep/$1.out" 2>&1 || code=$?
+  # The summary line of a pass also says "thiếu @Keep": count only the error lines.
+  echo "$code $(grep -c 'nhưng thiếu @Keep' "$work/nav-keep/$1.out" || true)"
+}
+nav_keep_starts() { # <case> <prefix>; prints the number of output lines of the case that start with the prefix
+  awk -v p="$2" 'index($0, p) == 1 { n++ } END { print n + 0 }' "$work/nav-keep/$1.out"
+}
+nk_main=feature/a/src/main/kotlin/a
+nav_keep_file K1 "$nk_main/Nav.kt" '@Serializable' 'data class ScreenDestination(val kind: ScreenKind)' \
+  'fun NavGraphBuilder.screen() { composable<ScreenDestination> { } }'
+# The enum constant holds "//" in a string, which must not be read as a comment.
+nav_keep_file K1 "$nk_main/ScreenKind.kt" '@Serializable' 'enum class ScreenKind(val url: String) {' \
+  '    TERMS("https://example.com/terms"),' '}'
+expect "nav-keep-check: an enum argument of a composable destination without @Keep fails" "1 1 1" \
+  "$(nav_keep K1) $(nav_keep_starts K1 \
+    'feature/a/src/main/kotlin/a/ScreenKind.kt:2: enum ScreenKind là tham số của đích ScreenDestination')"
+# A default value holding "//" in a string, before an enum parameter on the same line: read as a string, the enum after
+# it is still an argument; read as a comment, the rest of the line and so the enum would be lost.
+nav_keep_file K7 "$nk_main/Nav.kt" '@Serializable' \
+  'data class LinkDestination(val url: String = "https://example.com", val mode: LinkMode)' \
+  'fun NavGraphBuilder.link() { composable<LinkDestination> { } }'
+nav_keep_file K7 "$nk_main/LinkMode.kt" 'enum class LinkMode { A }'
+expect "nav-keep-check: an enum parameter after a string holding // on the same line without @Keep fails" "1 1 1" \
+  "$(nav_keep K7) $(nav_keep_starts K7 \
+    'feature/a/src/main/kotlin/a/LinkMode.kt:1: enum LinkMode là tham số của đích LinkDestination')"
+# The same as K1 with @Keep, once among other annotations and modifiers, once with its full name.
+nav_keep_file K2 "$nk_main/Nav.kt" '@Serializable' 'data class ScreenDestination(val kind: ScreenKind)' \
+  '@Serializable' 'data class ModeDestination(val mode: Mode)' 'fun NavGraphBuilder.screen() {' \
+  '    composable<ScreenDestination> { }' '    composable<ModeDestination> { }' '}'
+nav_keep_file K2 "$nk_main/ScreenKind.kt" '@Keep' '@Serializable' 'internal enum class ScreenKind(val url: String) {' \
+  '    TERMS("https://example.com/terms"),' '}'
+nav_keep_file K2 "$nk_main/Mode.kt" '@androidx.annotation.Keep' 'enum class Mode { A }'
+expect "nav-keep-check: an enum argument with @Keep passes" "0 0 1" \
+  "$(nav_keep K2) $(nav_keep_starts K2 'nav-keep-check: 2 đích')"
+nav_keep_file K3 "$nk_main/Nav.kt" 'data class ModesDestination(val modes: List<Mode>, val count: Int = 0)' \
+  'data class KindGraph(val kind: com.example.Kind? = null)' 'fun NavGraphBuilder.graph() {' \
+  '    dialog<ModesDestination> { }' '    navigation<KindGraph>(startDestination = ModesDestination(emptyList())) { }' '}'
+nav_keep_file K3 "$nk_main/Enums.kt" 'enum class Mode { A }' '@Serializable' 'enum class Kind { B }'
+expect "nav-keep-check: a list or nullable enum argument of a dialog or nested graph destination without @Keep fails" \
+  "1 2" "$(nav_keep K3)"
+# Destinations only in comments or in test code do not count, nor does a class that no destination uses.
+nav_keep_file K4 "$nk_main/Nav.kt" 'data class FreeHolder(val free: Free)' '// composable<FreeHolder> { }' \
+  '/* dialog<FreeHolder> { } */' 'data object HomeDestination' \
+  'fun NavGraphBuilder.home() { composable<HomeDestination> { } }' 'enum class Free { C }'
+nav_keep_file K4 feature/a/src/test/kotlin/a/TestNav.kt 'data class TestDestination(val free: Free)' \
+  'fun NavGraphBuilder.test() { composable<TestDestination> { } }'
+expect "nav-keep-check: enums that no destination of the main code takes are not reported" "0 0 1" \
+  "$(nav_keep K4) $(nav_keep_starts K4 'nav-keep-check: 1 đích')"
+nav_keep_file K6 app/src/main/kotlin/a/Nav.kt 'data class ToolDestination(val tool: Tool)' \
+  'fun NavGraphBuilder.tool() { composable<ToolDestination> { } }'
+nav_keep_file K6 app/src/staging/kotlin/a/Tool.kt 'enum class Tool { D }'
+nav_keep_file K6 app/src/testStaging/kotlin/a/TestNav.kt 'data class OtherDestination(val other: Other)' \
+  'fun NavGraphBuilder.other() { composable<OtherDestination> { } }' 'enum class Other { E }'
+expect "nav-keep-check: an enum of a variant source set is checked, a variant test source set is not read" "1 1 1" \
+  "$(nav_keep K6) $(nav_keep_starts K6 'app/src/staging/kotlin/a/Tool.kt:1: enum Tool là tham số của đích ToolDestination')"
+expect "nav-keep-check: the navigation destinations of this repository keep their enum arguments" 0 \
+  "$(python3 -I scripts/nav-keep-check.py > /dev/null; echo $?)"
+
 # env-canary.sh opens an env-broken issue when the environment is red and closes it when it is green again.
 printf '#!/usr/bin/env bash\nexit 0\n' > "$work/pass.sh"
 printf '#!/usr/bin/env bash\necho "Could not GET https://repo.maven.apache.org/x"\nexit 1\n' > "$work/fail.sh"
