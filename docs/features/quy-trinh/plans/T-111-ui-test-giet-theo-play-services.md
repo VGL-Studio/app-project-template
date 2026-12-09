@@ -1,16 +1,16 @@
 ---
 ticket: T-111
 title: ui-test của main-guard không coi app bị giết theo Google Play services là test chập chờn
-status: draft                # draft | approved | stopped | done
+status: approved             # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # chạm điểm chặn 7, không tính điểm
 risk_level: high             # low | medium | high
 token_estimate: 22.2M        # cỡ M, số gợi ý 22.2M của scripts/token-usage.py estimate (2026-12-09, trung vị 40 task M); không chỉnh
 blocking_points: [ci]
 run_order:                   # AI điền khi lập danh sách chạy
-reviewer:                    # người duyệt
-cross_reviewer:              # dự kiến tuanldas
-approved_at:
+reviewer: tuanldas           # chủ ticket Nhật chưa duyệt, xác nhận sau (mục 9)
+cross_reviewer: tuanldas     # dev tuanldas giữ cả hai vai do dev quyết, lệch khỏi quy tắc duyệt chéo (mục 9)
+approved_at: 2026-12-09
 lane:                        # để trống: phiên tự chạy; quick: đường làm nhanh có người theo dõi (ADR-0048)
 ---
 
@@ -358,9 +358,9 @@ Không cần (E dưới 2): nạp một script Python khác bằng `importlib` �
 
 <!-- Người duyệt điền, hoặc AI ghi theo lời đồng ý trong phiên của người duyệt, nguyên văn (ADR-0048, phần C). Plan `lane: quick`: ghi "Duyệt trong phiên làm nhanh" kèm lời đồng ý. -->
 
-- **Quyết định:** Duyệt / Dừng / Duyệt có điều kiện
-- **Người duyệt:** <tên>, **duyệt chéo:** <tên, nếu rủi ro cao>
-- **Ghi chú:** <điều kiện, yêu cầu sửa, trả lời câu hỏi ở mục 8>
+- **Quyết định:** Duyệt
+- **Người duyệt:** tuanldas, **duyệt chéo:** tuanldas
+- **Ghi chú:** AI ghi theo lời dev tuanldas, nguyên văn: "nhận hết" (2026-12-09, trả lời các câu ở mục 8); "oke" (review trên GitHub, 2026-12-09T04:38Z); "Bạn cứ merge đi ko sao" (2026-12-09). Chủ ticket Nhật chưa duyệt; dev tuanldas quyết định merge không chờ, Nhật xác nhận sau. Đây là lệch khỏi quy tắc duyệt chéo của `docs/risk-scoring.md` (nhóm có hai dev), do dev quyết. Trả lời mục 8 theo đề xuất: câu 1, giữ `red` khi cả hai lần chạy bị giết và giữ cách hiểu nền theo ADR-0043 (lần đầu bị hệ thống cắt tính là đỏ vì hạ tầng, PB-24 không vào `INFRA_PB`); câu 2, dòng PB-24 loại `that`; câu 3, nạp chung biểu thức `KILLED_WITH`, thêm `scripts/device-scenario.py` vào `UI_PATHS`; câu 4, làm có người, ticket ghi `auto_run: false`; câu 5, lần đầu bị hệ thống cắt và lần chạy lại đỏ vì hạ tầng thì kết luận `infra`.
 
 ## 10. Nhật ký thực hiện
 

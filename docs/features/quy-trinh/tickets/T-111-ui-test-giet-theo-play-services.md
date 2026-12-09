@@ -5,13 +5,13 @@ feature: quy-trinh
 spec:                        # ticket quy trình: yêu cầu là issue from-app #579 (bài học L-198), không có spec nghiệp vụ
 scenarios: []
 owner: Nhật
-status: planned               # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
+status: approved               # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
 risk: high                   # sửa .github/workflows/main-guard.yml và script kết luận của ui-test: điểm chặn 7, duyệt chéo
 size: M
 depends_on: []
 sprint:
 plan: features/quy-trinh/plans/T-111-ui-test-giet-theo-play-services.md
-auto_run:
+auto_run: false              # làm có người: plan mục 8 câu 4, dev tuanldas chọn 2026-12-09
 created: 2026-12-09
 ---
 
