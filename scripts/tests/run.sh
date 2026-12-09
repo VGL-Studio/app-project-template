@@ -7638,6 +7638,15 @@ expect "device-session: scenarios gives the runner the budget of the app's file"
   "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
 expect "device-session: DEVICE_SCENARIOS_BUDGET wins over the app's file" "0 budget=900 monkey=1" \
   "$(DEVICE_SCENARIOS_BUDGET=900 DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios)"
+# The outer timeout of the runner is the resolved budget plus 120 seconds for its last reset, not the default budget.
+# A fake timeout in its own folder records its arguments and runs the command, so other blocks keep the real one.
+mkdir -p "$work/timeout-bin"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$TIMEOUT_SEEN"' 'shift 3' 'exec "$@"' > "$work/timeout-bin/timeout"
+chmod +x "$work/timeout-bin/timeout"
+rm -f "$work/timeout-seen.txt"
+expect "device-session: the outer timeout of the runner is the budget of the app's file plus 120 seconds" \
+  "0 budget=1600 monkey=1 -k 30 1720" \
+  "$(PATH="$work/timeout-bin:$PATH" TIMEOUT_SEEN="$work/timeout-seen.txt" DEVICE_SCENARIOS_APP_CONF="$work/dsconf/1600.conf" budget_scenarios) $(cut -d ' ' -f 1-3 "$work/timeout-seen.txt" 2> /dev/null || echo none)"
 expect "device-session: a wrong budget stops scenarios before the first step" "1 none monkey=0 1" \
   "$(DEVICE_SCENARIOS_APP_CONF="$work/dsconf/bad-value.conf" budget_scenarios) $(grep -c 'DEVICE_SCENARIOS_BUDGET sai dạng' "$work/budget-session.out" || true)"
 unset DEVICE_SESSION_SLEEP FAKE_ADB_CALLS DEVICE_SCENARIO_POLL FAKE_ADB_STATE_DIR FAKE_ADB_RUNTIME_PERMISSIONS
