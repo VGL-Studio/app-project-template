@@ -138,6 +138,7 @@ Task lệch ước tính từ 2 lần trở lên: <task, lý do có thể; hoặ
 ### Số liệu
 
 <!-- Đầu vào để hiệu chỉnh auto-run.md, mục 8. Ghi "không đo được" nếu không có. -->
+<!-- Thời gian bước của pr-check: gh run view <id> --json jobs --jq '.jobs[] | select(.name == "build-and-test") | .steps[] | select(.name | test("Cổng|release")) | [.name, .conclusion, .startedAt, .completedAt] | @tsv'. Bước có conclusion "skipped" ghi "bỏ qua", không ghi 0 phút; bước "cancelled" ghi "hết giờ". -->
 
 | Chỉ số | Giá trị |
 | --- | --- |
@@ -145,6 +146,7 @@ Task lệch ước tính từ 2 lần trở lên: <task, lý do có thể; hoặ
 | Thời gian từng task, từ tạo nhánh tới merge hoặc dừng | T-NNN: tổng; AI làm (tạo nhánh tới đẩy PR); chờ CI |
 | Thời gian chờ ở cuối phiên: `device-session`, `staging`; phần báo cáo viết trong lúc chờ | |
 | Số vòng CI của từng task | T-NNN: |
+| Thời gian bước "Cổng chất lượng (scripts/check.sh)" và "Build bản release (R8)" của `pr-check`, lần chạy dài nhất | T-NNN: cổng; release; thời hạn của job |
 | Số lần sửa vì lỗi thật | |
 | Số lần thử lại vì lỗi hạ tầng, tổng thời gian chờ | |
 | Thời gian build và phát staging | |
