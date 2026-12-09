@@ -246,12 +246,21 @@ internal class NativeFullScreenTurns(
         }
     }
 
-    /** Updates the seconds at each boundary, read from the clock each time, never counted (K-02). */
+    /**
+     * Updates the seconds at each boundary, read from the clock each time, never counted (K-02). A boundary passes
+     * only when the clock has reached it, so the last value is always 0.
+     */
     private suspend fun countDown(current: Turn) {
         val boundaries = (current.countdownSeconds - 1 downTo 0).map { current.deadline - it * TICK_MILLIS }
         for (boundary in boundaries) {
-            val wait = boundary - clock.nowMillis()
-            if (wait > 0) delay(wait)
+            var wait = boundary - clock.nowMillis()
+            while (wait > 0) {
+                delay(wait)
+                wait = boundary - clock.nowMillis()
+                // `delay` runs on the uptime of the main thread, which can end before this clock reaches the
+                // boundary; waiting for the rest keeps the last value at 0 (K-02).
+                if (wait > 0) logger.info(TAG, "Native countdown clock behind by $wait ms")
+            }
             publish(current)
         }
         // K-04: a failed load closes the screen at the end of the countdown.
