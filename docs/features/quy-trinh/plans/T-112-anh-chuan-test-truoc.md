@@ -1,7 +1,7 @@
 ---
 ticket: T-112
 title: Commit test có ảnh chuẩn mới vẫn chạy hết test trên CI, có bằng chứng test viết trước đỏ
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score: 7
 risk_level: high
@@ -310,3 +310,14 @@ Mỗi dòng "Kiểm tra thủ công" ghi nơi chạy (L-085).
 - **Ghi chú:** AI ghi theo lời dev tuanldas, nguyên văn: "nhận hết" (2026-12-09, trả lời các câu ở mục 8); "oke" (review trên GitHub, 2026-12-09T04:38Z); "Bạn cứ merge đi ko sao" (2026-12-09). Chủ ticket Nhật chưa duyệt; dev tuanldas quyết định merge không chờ, Nhật xác nhận sau. Đây là lệch khỏi quy tắc duyệt chéo của `docs/risk-scoring.md` (nhóm có hai dev), do dev quyết. Trả lời mục 8 theo đề xuất: câu 1, phương án A, tài liệu nói không thêm ảnh giữ chỗ; câu 2, giữ `auto_run: false`, plan, ticket và `docs/lessons.md` đi chung PR của task; câu 3, để nguyên, `main-guard` chạy lại cổng một lần trước khi đỏ, không sửa `scripts/failure-kind.sh`; câu 4, chấp nhận, không sửa `.github/`; câu 5, giữ như hiện nay: lần đỏ chỉ vì thiếu ảnh chuẩn vẫn tính vào 3 lần sửa, không thêm câu vào bước 8 của `docs/auto-run.md`.
 
 ## 10. Nhật ký thực hiện
+
+### Làm có người 2026-12-09, phiên bản plan 1
+
+- **Kết quả:** merge bằng PR #599 (CI của PR này), khi dev tuanldas cho merge.
+- **Nhánh, PR:** `claude/T-112-anh-chuan-test-truoc`, https://github.com/VGL-Studio/app-project-template/pull/599. Commit test `01481ba`, code `f80f5cc`, tài liệu `aad85bd`.
+- **Đã làm:** mục 3.1 phần A (`scripts/check.sh`: chú thích đầu file, nhánh CI thêm `verifyRoborazzi` cho module thiếu ảnh, cổng có `gate_status`, khối báo thiếu ảnh chuyển xuống sau cổng) và phần B (`docs/auto-run.md` bước 3, mục Giao bước 3 đến 5 cho phiên con, bảng bước 5; `CLAUDE.md` mục Lệnh; L-201 `applied`). Không có file ngoài mục 3.2.
+- **Test viết trước:** T1 tới T7 trong `scripts/tests/run.sh`, commit trước code. Trên `check.sh` cũ: T1 `1 0 0 0 0 0`, T2 `1 0 yes`, T3 `0`, T4 `1 2 0 0 0` (đỏ đúng lý do: cổng không chạy); T5, T6, T7 qua (test chặn); `4 script test(s) failed`, không test nào khác đỏ. Sau code cả bảy qua. File test không đổi sau commit test. Đột biến 1 (bỏ `exit 1` của khối thiếu ảnh): chỉ T1 `0 1 1 1 0 1`, T4 `0 2 1 1 1` đỏ. Đột biến 2 (bỏ `verifyRoborazzi` của module thiếu ảnh): chỉ T1 `1 1 0 1 0 0`, T4 `1 2 1 0 0` đỏ. Cả hai làm bằng công cụ sửa tệp, trả bằng `git checkout -- scripts/check.sh`.
+- **Rà soát độc lập:** phiên chính giao sau khi mở PR; kết quả ghi trong mô tả PR.
+- **Kết quả CI:** CI của PR này. Trên máy dev: `scripts/tests/run.sh` in `All script tests passed`; `scripts/history-refs.py` sạch. Không chạy Gradle thật (lời giao của phiên chính); hành vi Roborazzi với ảnh thiếu đã chạy thử ở mục 4.1.
+- **Lệch so với plan:** (1) Hai đột biến làm bằng công cụ sửa tệp thay cho lệnh `perl` (mục 4 cho phép). (2) Bộ test đầy đủ sau sửa chạy ở commit tài liệu, không chạy riêng ở commit code; `check.sh` và `run.sh` hai commit giống nhau, ở commit code đã chạy khối T1 tới T7 với `check.sh` mới, cả bảy qua. (3) T3 có lần `ck_reset` và `ck` riêng như mục 4 ghi cho mọi ca. (4) Khối test có thêm một đoạn chú thích ngắn mô tả repo giả.
+- **Việc còn lại:** `main-guard` của commit merge (chạy cổng đầy đủ vì PR đổi `scripts/check.sh`). Kiểm tay ở mục 4 trên CI thật (người: PR đầu tiên có ảnh chuẩn mới sau khi đồng bộ về một app). Chủ ticket Nhật xác nhận lần duyệt (mục 9). App nhận qua đợt đồng bộ của `scripts/template-sync.sh`.
