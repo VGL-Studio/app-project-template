@@ -2156,6 +2156,9 @@ expect "ui-test-verdict: a first run cut by the system killing the app with Goog
   "0 green yes yes" "$(uv success) $(uv_said PB-24) $(uv_said 'Google Play services (com.google.android.gms.persistent)')"
 uv_first_cut "$(uv_kill com.example.other)"
 expect "ui-test-verdict: another package killed with Google Play services is still flaky" "0 flaky" "$(uv success)"
+uv_first_cut "$(uv_kill com.vglstudio.templatex)"
+expect "ui-test-verdict: a package that only starts with the applicationId's text is not the app" "0 flaky" \
+  "$(uv success)"
 uv_first_cut "$(uv_kill com.vglstudio.template.staging)" 'E AndroidRuntime: Process: com.vglstudio.template.staging, PID: 9002'
 expect "ui-test-verdict: the app stopping by itself next to the kill is still flaky" "0 flaky" "$(uv success)"
 uv_first_cut "$(uv_kill com.vglstudio.template.staging)"
@@ -2213,6 +2216,16 @@ chmod +x "$work/uvstep/scripts/ui-test-verdict.sh"
   bash -c "$uv_step_body") 2> /dev/null || true
 expect "main-guard: the verdict step writes the verdict and its reason to the job summary" "verdict=green yes yes" \
   "$(cat "$work/uvstep/out") $(grep -qF 'KẾT LUẬN green: lý do mẫu' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF '### Test trên emulator: green' "$work/uvstep/summary" && echo yes || echo no)"
+# The same step with a verdict script that fails, run like on CI (bash -eo pipefail): the reason still reaches the step
+# log and the job summary, and the step does not stop before writing them.
+printf '#!/usr/bin/env bash\necho "LỖI MẪU: script kết luận hỏng" >&2\nexit 1\n' > "$work/uvstep/scripts/ui-test-verdict.sh"
+rm -f "$work/uvstep/ui-verdict-reason.txt"
+: > "$work/uvstep/out"
+: > "$work/uvstep/summary"
+(cd "$work/uvstep" && GITHUB_OUTPUT="$work/uvstep/out" GITHUB_STEP_SUMMARY="$work/uvstep/summary" \
+  bash -eo pipefail -c "$uv_step_body") 2> "$work/uvstep/log" || true
+expect "main-guard: the verdict step keeps the reason when the verdict script fails" "verdict= yes yes yes" \
+  "$(cat "$work/uvstep/out") $(grep -qF 'LỖI MẪU: script kết luận hỏng' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF '### Test trên emulator: không có kết luận' "$work/uvstep/summary" && echo yes || echo no) $(grep -qF 'LỖI MẪU: script kết luận hỏng' "$work/uvstep/log" && echo yes || echo no)"
 
 expect "ui-test scripts are executable in git" "100755 100755 100755" \
   "$(git ls-files -s scripts/ui-test-needed.sh scripts/ui-test-on-emulator.sh scripts/ui-test-verdict.sh | awk '{ print $1 }' | tr '\n' ' ' | sed 's/ $//')"
