@@ -76,7 +76,7 @@ Task bị bỏ qua: <mã ticket và lý do, hoặc "Không có">
 
 | Task | Loại | Quyết định | Lý do | Cách hoàn tác |
 | --- | --- | --- | --- | --- |
-| T-NNN | ADR-0051/L1 | <ví dụ: `DEVICE_SCENARIOS_BUDGET` 600 thành 800 ở `scripts/device-scenarios-app.conf` (ở dự án mẫu: `DEFAULT_BUDGET`)> | <tổng theo công thức 730 giây> | <đặt lại 600 ở chỗ đó (ở app: xóa dòng khi trước đó chưa có), PR mới> |
+| T-NNN | ADR-0051/L1 | <ví dụ: `DEVICE_SCENARIOS_BUDGET` 600 thành 800 ở `scripts/device-scenarios-app.conf` (ở dự án mẫu: `DEFAULT_BUDGET`)> | <tổng theo công thức 730 giây> | <đặt lại 600 ở chỗ đó (ở app: trả về giá trị trước đó khi đã có, xóa dòng khi trước đó chưa có), PR mới> |
 
 ### Cần người kiểm tra
 

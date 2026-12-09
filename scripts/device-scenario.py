@@ -67,8 +67,8 @@ and fail-1.xml; killed again, or without time for a second run, the step is SKIP
 (FB-20261025-03, plan T-054 of the app).
 
 Deadlines: the whole run has DEVICE_SCENARIOS_BUDGET seconds (a whole number; default: DEVICE_SCENARIOS_BUDGET of
-scripts/device-scenarios-app.conf, a file only an app has, else 600; DEVICE_SCENARIOS_APP_CONF (tests) names another
-file; a wrong value is an error, nothing runs); a file has min(its timeout, what is left
+scripts/device-scenarios-app.conf, a file only an app has, else DEFAULT_BUDGET; DEVICE_SCENARIOS_APP_CONF (tests)
+names another file; a wrong value is an error, nothing runs); a file has min(its timeout, what is left
 - DEVICE_SCENARIO_RESET_LIMIT - DEVICE_SCENARIO_EVIDENCE_RESERVE (default 20, for the log marker and fail.png));
 every adb call has DEVICE_SCENARIO_ADB_TIMEOUT seconds (default 30, at most what is left of the file). Giving the
 device back takes at most DEVICE_SCENARIO_RESET_LIMIT seconds (default 60, turning the network on included); a file

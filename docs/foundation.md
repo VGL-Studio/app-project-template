@@ -313,7 +313,7 @@ ADR có `origin: template` đến từ dự án mẫu: trong app, không sửa; 
 - chỉ tự làm các lệch nhỏ L1 tới L13 của quyết định 1 mà không cần plan phiên bản mới
 - ngân sách kịch bản nâng tới tổng theo công thức làm tròn lên hàng trăm, không quá trần tính từ `timeout-minutes` của `device-session.yml`, trong PR của task làm tổng vượt
 - ở dự án mẫu nâng `DEFAULT_BUDGET` của `scripts/device-scenario.py` cùng số mặc định ghi ở `scripts/device-session.sh` và `docs/ops/test-sessions.md`, ở app nâng dòng `DEVICE_SCENARIOS_BUDGET` của `scripts/device-scenarios-app.conf` (tạo tệp nếu chưa có), không sửa mặc định trong file của dự án mẫu
-- ngân sách lấy từ biến môi trường `DEVICE_SCENARIOS_BUDGET` khi có, không có thì từ `scripts/device-scenarios-app.conf`, không có tệp thì 600 giây
+- ngân sách lấy từ biến môi trường `DEVICE_SCENARIOS_BUDGET` khi có, không có thì từ `scripts/device-scenarios-app.conf`, không có tệp thì mặc định của dự án mẫu (`DEFAULT_BUDGET` của `scripts/device-scenario.py`)
 - giá trị sai thì dừng trước bước đầu và nêu tệp, dòng, khóa, không chạy với giá trị khác
 - `need` chỉ đổi thành `wait` khi có bằng chứng emulator đã có thiết bị nhờ task đã merge
 - mốc dời chỗ chỉ khi mọi dòng `-` của plan (khối chỉ có dòng `+`: dòng ngữ cảnh trên, dưới hay tiêu đề mục) có nguyên văn ở chỗ mới, đặt các dòng `+` không đổi chữ, không thì dừng theo điều kiện 3
