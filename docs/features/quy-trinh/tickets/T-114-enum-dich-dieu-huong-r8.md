@@ -5,7 +5,7 @@ feature: quy-trinh
 spec:                        # ticket quy trình: nguồn là issue from-app #587 (app Pocawall, bài học L-008 của app); không có spec nghiệp vụ
 scenarios: []
 owner: Nhật
-status: approved              # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
+status: on-staging            # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
 risk: high                   # sửa scripts/tests/run.sh (chạy trong cổng chất lượng) và CLAUDE.md: điểm chặn 7, duyệt chéo
 size: M
 depends_on: []
