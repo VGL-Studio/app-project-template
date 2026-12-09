@@ -1,0 +1,15 @@
+Starting 1 tests on test(AVD) - 14
+
+com.vglstudio.pocawall.AppLaunchTest > appStarts_andLeavesLoading[test(AVD) - 14] FAILED
+
+test(AVD) - 14 Tests 1/1 completed. (0 skipped) (1 failed)
+Failed to retrieve logcat for some test cases. We retrieved logcat for 0 test cases out of 1 tests.
+Tests on test(AVD) - 14 failed: There was 1 failure(s).
+Finished 1 tests on test(AVD) - 14
+Execute com.vglstudio.pocawall.AppLaunchTest.appStarts_andLeavesLoading: FAILED
+
+> Task :app:connectedStagingDebugAndroidTest
+Test run failed to complete. Instrumentation run failed due to Process crashed.
+
+> Task :app:connectedStagingDebugAndroidTest FAILED
+11-26 06:12:17.912   598   631 I ActivityManager: Killing 9002:com.vglstudio.pocawall.staging/u0a192 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent
