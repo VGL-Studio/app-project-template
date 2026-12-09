@@ -8737,6 +8737,73 @@ expect "start-run: the API call stays in the step named Kích hoạt routine" "y
 expect "start-run: pick fails with the reason when the list is refused" "1 1 1" \
   "$(grep -cE '^ +3\)' <<<"$pick_job") $(grep -cF '::error::' <<<"$pick_job" | sed 's/^[1-9][0-9]*$/1/') $(grep -cE '^ +exit 1$' <<<"$pick_job" | sed 's/^[1-9][0-9]*$/1/')"
 
+# check.sh runs here as a copy in a fake repository, with a fake gradlew that logs each call (CK_LOG), "records" the
+# images of :feature:x on a recordRoborazzi call and exits CK_GATE on the gate call; java-check.sh and the script
+# tests are fakes that pass, test-summary.sh prints its arguments. :core:y has its image, :feature:x has X_old.png
+# but not X_new.png. The capture lines are built with printf, so the fake image names are not reference images that
+# plan-check.py expects in the repository.
+CK_SRC="$PWD/scripts/check.sh"
+ck_repo="$work/ck"
+ck_reset() {
+  rm -rf "$ck_repo"
+  mkdir -p "$ck_repo/scripts/tests" "$ck_repo/feature/x/src/test/kotlin" "$ck_repo/feature/x/src/test/screenshots" \
+    "$ck_repo/core/y/src/test/kotlin" "$ck_repo/core/y/src/test/screenshots"
+  cp "$CK_SRC" "$ck_repo/scripts/check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ck_repo/scripts/java-check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ck_repo/scripts/tests/run.sh"
+  printf '#!/usr/bin/env bash\necho "test-summary $*"\n' > "$ck_repo/scripts/test-summary.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$CK_LOG"' 'case "$*" in' \
+    '  *recordRoborazzi*) for f in feature/x/src/test/screenshots/X_old.png feature/x/src/test/screenshots/X_new.png; do echo recorded > "$f"; done ;;' \
+    '  *checkModuleDependencies*) exit "${CK_GATE:-0}" ;;' 'esac' > "$ck_repo/gradlew"
+  chmod +x "$ck_repo/gradlew" "$ck_repo"/scripts/*.sh "$ck_repo/scripts/tests/run.sh"
+  touch "$ck_repo/feature/x/build.gradle.kts" "$ck_repo/core/y/build.gradle.kts"
+  printf '%s("src/test/screenshots/%s.png")\n' captureRoboImage X_old captureRoboImage X_new \
+    > "$ck_repo/feature/x/src/test/kotlin/XTest.kt"
+  printf '%s("src/test/screenshots/%s.png")\n' captureRoboImage Y > "$ck_repo/core/y/src/test/kotlin/YTest.kt"
+  echo old > "$ck_repo/feature/x/src/test/screenshots/X_old.png"
+  echo y > "$ck_repo/core/y/src/test/screenshots/Y.png"
+}
+ck() {
+  local code=0
+  : > "$work/ck.gradle"
+  (cd "$ck_repo" && env -u GITHUB_ACTIONS CK_LOG="$work/ck.gradle" "$@" scripts/check.sh) > "$work/ck.out" 2>&1 || code=$?
+  echo "$code"
+}
+cnt() { grep -cF -- "$1" "$2" || true; }
+gate() { grep -F checkModuleDependencies "$work/ck.gradle" || true; }
+
+ck_reset
+c="$(ck GITHUB_ACTIONS=true)"
+expect "check.sh: in CI a missing image still runs the whole gate, with its module verified, and fails" "1 1 1 1 0 0" \
+  "$c $(cnt checkModuleDependencies "$work/ck.gradle") $(gate | grep -cF ':feature:x:verifyRoborazziDebug') $(gate | grep -cF ':core:y:verifyRoborazziDebug') $(cnt recordRoborazzi "$work/ck.gradle") $(cnt '== Cổng chất lượng: QUA' "$work/ck.out")"
+ck_reset
+c="$(ck GITHUB_ACTIONS=true CK_GATE=1)"
+expect "check.sh: in CI a red gate and a missing image are both reported, the image last" "1 1 yes" \
+  "$c $(cnt checkModuleDependencies "$work/ck.gradle") $(tail -n 1 "$work/ck.out" | grep -qF '::error::Thiếu ảnh chuẩn feature/x/src/test/screenshots/X_new.png.' && echo yes || echo no)"
+ck_reset
+c="$(ck GITHUB_ACTIONS=true)"
+expect "check.sh: the missing image error names the image CI draws in the artifact" "1" \
+  "$(cnt '::error::Thiếu ảnh chuẩn feature/x/src/test/screenshots/X_new.png. Ảnh CI vẽ: feature/x/build/outputs/roborazzi/X_new_actual.png trong artifact build-and-test-reports' "$work/ck.out")"
+ck_reset
+rm "$ck_repo/core/y/src/test/screenshots/Y.png"
+c="$(ck GITHUB_ACTIONS=true)"
+expect "check.sh: in CI missing images of two modules are all reported after one gate run" "1 2 1 1 1" \
+  "$c $(cnt '::error::Thiếu ảnh chuẩn' "$work/ck.out") $(cnt checkModuleDependencies "$work/ck.gradle") $(gate | grep -cF ':feature:x:verifyRoborazziDebug') $(gate | grep -cF ':core:y:verifyRoborazziDebug')"
+ck_reset
+echo new > "$ck_repo/feature/x/src/test/screenshots/X_new.png"
+c="$(ck GITHUB_ACTIONS=true)"
+expect "check.sh: in CI with every image present the gate passes as before" "0 1 1 1 1 1 0" \
+  "$c $(cnt checkModuleDependencies "$work/ck.gradle") $(gate | grep -cF ':feature:x:verifyRoborazziDebug') $(gate | grep -cF ':core:y:verifyRoborazziDebug') $(cnt 'test-summary jvm' "$work/ck.out") $(cnt '== Cổng chất lượng: QUA' "$work/ck.out") $(cnt 'Thiếu ảnh chuẩn' "$work/ck.out")"
+ck_reset
+echo new > "$ck_repo/feature/x/src/test/screenshots/X_new.png"
+c="$(ck GITHUB_ACTIONS=true CK_GATE=2)"
+expect "check.sh: a red gate without missing images exits with the Gradle code and no summary" "2 0 0 0" \
+  "$c $(cnt '== Cổng chất lượng: QUA' "$work/ck.out") $(cnt 'test-summary' "$work/ck.out") $(cnt 'Thiếu ảnh chuẩn' "$work/ck.out")"
+ck_reset
+c="$(ck)"
+expect "check.sh: locally a missing image is recorded and the existing ones are kept" "0 1 old recorded 1 1" \
+  "$c $(head -n 1 "$work/ck.gradle" | grep -cF ':feature:x:recordRoborazziDebug') $(cat "$ck_repo/feature/x/src/test/screenshots/X_old.png") $(cat "$ck_repo/feature/x/src/test/screenshots/X_new.png") $(gate | grep -cF ':feature:x:verifyRoborazziDebug') $(cnt 'CHÚ Ý: đã ghi ảnh chuẩn mới: feature/x/src/test/screenshots/X_new.png' "$work/ck.out")"
+
 # An app's own script tests (scripts/tests/app.sh in the app; the template has none) run in this same shell, so they
 # use expect, $work and the fakes above, and count in the same total (docs/ops/to-app.md, section 6).
 if [[ -f scripts/tests/app.sh ]]; then
