@@ -36,7 +36,9 @@ jobs:
   build-and-test:
     runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     if: github.event.pull_request.draft == false
-    timeout-minutes: 45
+    # Same limit as the guard job of main-guard.yml: the job runs check.sh and, for build changes, the release build.
+    # On ubuntu-latest an app's check.sh took 30 to 34 minutes, the release build 10 to 15 more. Change both together.
+    timeout-minutes: 90
     steps:
       # On pull_request events paths-filter reads the changed files from the API (pull-requests: read), no checkout.
       - name: Lọc đường dẫn (dorny/paths-filter)

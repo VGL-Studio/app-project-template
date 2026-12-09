@@ -398,6 +398,9 @@ pr_docs_step_tools() { # <workflow>; the docs-only step checks its tools and has
 pr_job_if_draft() { # <workflow>; "<job-level if: lines of build-and-test> <yes when the only one skips drafts>"
   awk '/^  build-and-test:$/ { j = 1; next } j && /^    steps:$/ { j = 0 } j && /^    if:/ { n++; if ($0 == "    if: github.event.pull_request.draft == false") d++ } END { print n + 0, (n == 1 && d == 1 ? "yes" : "no") }' "$1"
 }
+pr_job_timeout() { # <workflow> <job>; the job-level timeout-minutes of the job, read before its steps
+  awk -v job="  $2:" '$0 == job { j = 1; next } j && /^    steps:$/ { j = 0 } j && /^    timeout-minutes: / { print $2 }' "$1"
+}
 pr_types() { # <workflow>; "<lines of the four event types> <lines of branches: [main]>" in on.pull_request
   awk '/^  pull_request:$/ { p = 1; next } p && /^(  )?[^ ]/ { p = 0 }
     p && $0 == "    types: [opened, synchronize, reopened, ready_for_review]" { t++ }
@@ -429,6 +432,9 @@ perl -0pe "s/- if: steps.filter.outputs.code == 'true'\n        uses: gradle\/ac
   "$pr_wf" > "$work/prwf/gradle.yml"
 expect "pr-check: the Gradle check fails on a copy whose setup-gradle runs for every PR" no "$(pr_gradle_gated "$work/prwf/gradle.yml")"
 expect "pr-check: the docs-only step checks python3, jq and java first and has its own timeout" 5 "$(pr_docs_step_tools "$pr_wf")"
+# build-and-test runs check.sh and, for build changes, the release build: it gets the time limit of guard in main-guard.
+expect "pr-check: build-and-test may run 90 minutes, as guard of main-guard" "90 90" \
+  "$(pr_job_timeout "$pr_wf" build-and-test) $(pr_job_timeout "$guard_wf" guard)"
 # A draft PR runs no step of build-and-test (ADR-0041); every PR that is not a draft still runs it, even without code.
 expect "pr-check: build-and-test has one job-level if, and it only skips drafts" "1 yes" "$(pr_job_if_draft "$pr_wf")"
 awk '{ print } /^  build-and-test:$/ { print "    if: github.event_name == '\''pull_request'\''" }' \
@@ -6777,6 +6783,55 @@ expect "env-canary: old setup script is red" "POST issues;" "$(canary "$work/fai
 expect "env-canary: green closes the open issue" "POST issues/7/comments;PATCH issues/7;" \
   "$(canary "$work/pass.sh" "$work/pass.sh" '[{"number": 7}]')"
 expect "env-canary: green with nothing open changes nothing" "" "$(canary "$work/pass.sh" "$work/pass.sh" '[]')"
+
+# check.sh counts capture calls and reads reference image paths only on code lines: a comment line (//, /*, a KDoc
+# line starting with "* ", " */" or a bare " *") names no call. Each case is a fake repository with a copy of
+# check.sh, fake java-check.sh, script tests and test-summary.sh, and a fake gradlew that logs its arguments. It runs
+# the CI path, so a missing image fails. The test file of :feature:x is built with printf, so its fake image names
+# are not reference images that plan-check.py expects in the repository.
+cs_run() { # <case>; prints "<exit code> <yes when the gate passed> <yes when :feature:x was verified>"
+  local d="$work/cs/$1" c=captureRoboImage code=0
+  local kt="$d/feature/x/src/test/kotlin/XTest.kt" shots="$d/feature/x/src/test/screenshots"
+  rm -rf "$d"
+  mkdir -p "$d/scripts/tests" "$d/feature/x/src/test/kotlin" "$shots"
+  cp scripts/check.sh "$d/scripts/check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$d/scripts/java-check.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$d/scripts/tests/run.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$d/scripts/test-summary.sh"
+  printf '#!/usr/bin/env bash\necho "$*" >> gradlew.args\nexit 0\n' > "$d/gradlew"
+  chmod +x "$d/gradlew" "$d"/scripts/*.sh "$d/scripts/tests/run.sh"
+  : > "$d/feature/x/build.gradle.kts"
+  case "$1" in
+    C1)
+      printf '%s\n' '/**' " * Calls $c(...) once per state." ' */' "// $c(...) needs a literal path" "/* $c(...) */" \
+        'class XTest {' "    fun t() { x.$c(\"src/test/screenshots/Real.png\") }" '}' > "$kt"
+      : > "$shots/Real.png" ;;
+    C2)
+      printf '%s\n' '/**' " * Example: $c(\"src/test/screenshots/OnlyKdoc.png\")" ' */' \
+        'class XTest {' "    fun t() { x.$c(\"src/test/screenshots/Real.png\") }" '}' > "$kt"
+      : > "$shots/Real.png" ;;
+    C3)
+      printf '%s\n' '/**' " * Calls $c(...) once per state." ' */' "// $c(...) needs a literal path" "/* $c(...) */" \
+        'class XTest {' "    fun t() { x.$c(\"src/test/screenshots/Real.png\") }" \
+        '    fun u(path: String) = listOf(' "        *arrayOf($c(path))," '    )' '}' > "$kt"
+      : > "$shots/Real.png" ;;
+    C4)
+      printf '%s\n' 'class XTest {' "    fun t() { x.$c(\"src/test/screenshots/Real.png\") }" '}' > "$kt" ;;
+  esac
+  (cd "$d" && GITHUB_ACTIONS=true bash scripts/check.sh) > "$d/out.log" 2>&1 || code=$?
+  echo "$code $(grep -qF '== Cổng chất lượng: QUA' "$d/out.log" && echo yes || echo no)" \
+    "$(grep -qF ':feature:x:verifyRoborazziDebug' "$d/gradlew.args" 2> /dev/null && echo yes || echo no)"
+}
+cs_named='mọi captureRoboImage phải ghi rõ đường dẫn'
+expect "check.sh: a capture call named in a comment line is not counted" "0 yes yes 0" \
+  "$(cs_run C1) $(grep -cF "$cs_named" "$work/cs/C1/out.log" || true)"
+expect "check.sh: a reference image named only in a comment line is not required" "0 yes yes 0" \
+  "$(cs_run C2) $(grep -cF 'Thiếu ảnh chuẩn feature/x/src/test/screenshots/OnlyKdoc.png' "$work/cs/C2/out.log" || true)"
+expect "check.sh: a real capture call without the literal path still fails" "1 no no 1" \
+  "$(cs_run C3) $(grep -cF "$cs_named" "$work/cs/C3/out.log" || true)"
+# In CI a module with a missing image is still verified (the gate runs), then check.sh fails on the missing image.
+expect "check.sh: a missing reference image of a real call still fails in CI" "1 no yes 1" \
+  "$(cs_run C4) $(grep -cF 'Thiếu ảnh chuẩn feature/x/src/test/screenshots/Real.png' "$work/cs/C4/out.log" || true)"
 
 # java-check.sh stops scripts/check.sh before Gradle when the Java is outside what the build and Gradle accept.
 java_check() { # <java.specification.version printed by the fake java>; prints the exit code
