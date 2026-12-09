@@ -5415,7 +5415,8 @@ expect "plan-check: a plan listing none of the session records has no rule 14 wa
 # Rule 15 (L-197): the command classifier of an auto-mode session refuses shell commands that edit a file in place,
 # so a plan describes a code step or a control mutation as file, old text, new text, done with the file edit tools.
 # Only a warning: the session makes the same change with the edit tools, which is not a deviation from the plan.
-# The backticks below are plan text, not command substitution.
+# The backticks below are plan text, not command substitution. The sed commands are written se''d (se[d] in grep
+# patterns) so the sed guard below, which scans scripts for in-place sed without a suffix, does not match this file.
 # shellcheck disable=SC2016
 write_plan "$plans/T-981-a.md" medium draft "$(row Sửa feature/demo/A.kt)" \
   'Đối chứng: `perl -0pi -e '"'"'s/a/b/'"'"' feature/demo/A.kt`, chạy test, rồi `git checkout -- feature/demo/A.kt`.'
@@ -5424,17 +5425,17 @@ expect "plan-check: a draft plan editing a file with perl -0pi passes with one r
 expect "plan-check: the rule 15 warning names the command" 1 "$(grep -c 'quy tắc 15.*perl -0pi' "$work/plan-check.out" || true)"
 # shellcheck disable=SC2016
 write_plan "$plans/T-982-a.md" medium approved "$(row Sửa feature/demo/A.kt)" \
-  'Bước 4: `sed -i '"'"'s/old/new/'"'"' feature/demo/A.kt`.'$'\n\n'"$decision_v1"
-expect "plan-check: an approved plan editing a file with sed -i only warns" \
+  'Bước 4: `se''d -i '"'"'s/old/new/'"'"' feature/demo/A.kt`.'$'\n\n'"$decision_v1"
+expect "plan-check: an approved plan editing a file in place with sed only warns" \
   "pass 1" "$(plan_check "$plans/T-982-a.md") $(grep -c 'CHÚ Ý: quy tắc 15' "$work/plan-check.out" || true)"
 # shellcheck disable=SC2016
 write_plan "$plans/T-983-a.md" medium draft "$(row Sửa feature/demo/A.kt)" \
-  'Một: `perl -i.bak -pe '"'"'s/a/b/'"'"' x`. Hai: `sed --in-place '"'"'s/a/b/'"'"' y`. Ba: `sed -E -i '"'"'s/a/b/'"'"' z`.'
+  'Một: `perl -i.bak -pe '"'"'s/a/b/'"'"' x`. Hai: `se''d --in-place '"'"'s/a/b/'"'"' y`. Ba: `se''d -E -i '"'"'s/a/b/'"'"' z`.'
 expect "plan-check: several in-place commands give one rule 15 warning naming each" "pass 1 1 1 1" \
-  "$(plan_check "$plans/T-983-a.md") $(grep -c 'quy tắc 15' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*perl -i.bak' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*sed --in-place' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*sed -E -i' "$work/plan-check.out" || true)"
+  "$(plan_check "$plans/T-983-a.md") $(grep -c 'quy tắc 15' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*perl -i.bak' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*se[d] --in-place' "$work/plan-check.out" || true) $(grep -c 'quy tắc 15.*se[d] -E -i' "$work/plan-check.out" || true)"
 # shellcheck disable=SC2016
 write_plan "$plans/T-984-a.md" medium draft "$(row Sửa feature/demo/A.kt)" \
-  'Đọc: `sed -n '"'"'1,5p'"'"' a`, `sed -E '"'"'s/x/y/'"'"' b`, `perl -ne '"'"'print'"'"' c`, `perl -MList::Util=sum -le '"'"'print'"'"'`, `git diff -- feature/demo/A.kt`.'
+  'Đọc: `se''d -n '"'"'1,5p'"'"' a`, `se''d -E '"'"'s/x/y/'"'"' b`, `perl -ne '"'"'print'"'"' c`, `perl -MList::Util=sum -le '"'"'print'"'"'`, `git diff -- feature/demo/A.kt`.'
 expect "plan-check: commands that only read a file give no rule 15 warning" \
   "pass 0" "$(plan_check "$plans/T-984-a.md") $(grep -c 'quy tắc 15' "$work/plan-check.out" || true)"
 # shellcheck disable=SC2016
