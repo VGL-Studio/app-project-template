@@ -399,17 +399,53 @@ fun rememberShowInterstitial(placement: AdPlacement): () -> Unit {
 }
 
 /**
+ * The entry point to change ad consent where the law requires it (S-14), drawn by the feature, for example a row of
+ * the settings screen: [content] is composed only while UMP requires the entry point, with the action that opens
+ * the privacy options form. Put the row's divider inside [content], so nothing is left when it is not required.
+ * Draws nothing without an ads controller (tests, previews) or an activity: a screen takes this part through a
+ * composable parameter, like its ad slots, and its screenshot tests pass a fake row.
+ */
+@Composable
+fun PrivacyOptionsEntry(content: @Composable (openForm: () -> Unit) -> Unit) {
+    val ads = LocalAdsController.current ?: return
+    val activity = LocalActivity.current ?: return
+    PrivacyOptionsEntryOf(
+        required = ads.privacyOptionsRequired,
+        open = { ads.showPrivacyOptionsForm(activity) },
+        onIgnored = { ads.logger.info(TAG, "Privacy options tap ignored: not required") },
+        content = content,
+    )
+}
+
+/** [PrivacyOptionsEntry] on a given [required] state and [open] action, for tests. */
+@Composable
+internal fun PrivacyOptionsEntryOf(
+    required: StateFlow<Boolean>,
+    open: () -> Unit,
+    onIgnored: () -> Unit,
+    content: @Composable (openForm: () -> Unit) -> Unit,
+) {
+    val shown by required.collectAsStateWithLifecycle()
+    if (!shown) return
+    val latestOpen by rememberUpdatedState(open)
+    val latestIgnored by rememberUpdatedState(onIgnored)
+    // The gate is read again at the tap: the form opens only while it is still required (UMP answers a call at the
+    // wrong time with INVALID_OPERATION, S-14).
+    val openForm = remember(required) { { if (required.value) latestOpen() else latestIgnored() } }
+    content(openForm)
+}
+
+/**
  * Entry point to change consent, required by Google where the consent form applies.
  * Place it in the app's settings or main screen. It renders nothing where it is not required.
  */
 @Composable
 fun PrivacyOptionsButton(modifier: Modifier = Modifier) {
-    val ads = LocalAdsController.current ?: return
-    val activity = LocalActivity.current ?: return
-    val required by ads.privacyOptionsRequired.collectAsStateWithLifecycle()
-    if (required) {
-        TextButton(onClick = { ads.showPrivacyOptionsForm(activity) }, modifier = modifier) {
-            Text(text = stringResource(R.string.ads_privacy_options))
-        }
-    }
+    PrivacyOptionsEntry { openForm -> PrivacyOptionsTextButton(openForm, modifier) }
+}
+
+/** The look of [PrivacyOptionsButton], apart so tests draw it with [PrivacyOptionsEntryOf]. */
+@Composable
+internal fun PrivacyOptionsTextButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onClick, modifier = modifier) { Text(text = stringResource(R.string.ads_privacy_options)) }
 }
