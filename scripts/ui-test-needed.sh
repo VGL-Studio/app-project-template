@@ -21,7 +21,7 @@ set -euo pipefail
 # one exact path.
 UI_PATHS=(app/ core/ feature/ build-logic/ gradle/ '*.gradle.kts' gradle.properties gradlew scripts/test-summary.sh
   scripts/ui-test-on-emulator.sh scripts/ui-test-verdict.sh scripts/ui-test-needed.sh scripts/runner-check.sh
-  .github/workflows/main-guard.yml)
+  scripts/device-scenario.py .github/workflows/main-guard.yml)
 
 answer() { # <yes|no> <reason>
   echo "$2" >&2

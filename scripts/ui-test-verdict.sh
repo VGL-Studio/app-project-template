@@ -29,13 +29,22 @@
 #   4. 0 tests: infra when the log matches a row of INFRA_PB or DEVICE_RE, else red;
 #   5. some tests: infra when the log matches a row of INFRA_PB, else red.
 # Any other outcome (cancelled, skipped, empty) is infra.
+# A run cut by the system: its device log has a line where the system kills the app with a dying process
+# (KILLED_WITH, loaded from scripts/device-scenario.py, not copied; usually Google Play services restarting just
+# after the emulator starts), the app did not stop by itself (no "AndroidRuntime: Process: <applicationId>" line),
+# at most one distinct test failed (the one the kill interrupted) and its Gradle log has GRADLE_CRASH_RE (the
+# instrumentation stopped because the process died, not a failed assertion). Such a first run is not a real failure:
+# a green rerun is green, not flaky, and a rerun red for infrastructure is infra. Such a last run stays red (the app
+# stopped, ADR-0043); its reason names PB-24.
+# When KILLED_WITH cannot be loaded, no run counts as cut by the system (a warning on stderr).
 #
 # Changing this file changes the quality gate: high-risk plan, cross-review required.
 
 set -uo pipefail
 
 # Rows of docs/ops/failure-playbook.md that are failures not caused by the code of the ui-test job. Any other row,
-# even one of kind lich-thu-lai such as PB-09, is red.
+# even one of kind lich-thu-lai such as PB-09, is red. PB-24 (the app killed with a dying process) is not here: only a
+# first run cut by the system is excused, never the last run.
 INFRA_PB=(PB-01 PB-11 PB-13 PB-15)
 # The emulator or the device is broken.
 DEVICE_RE='No connected devices|device offline|could not connect to TCP port'
@@ -63,11 +72,14 @@ rm -f "$VERDICT_FILE"
 app_id="$(sed -n -E 's/^[[:space:]]*applicationId[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$DIR/app/build.gradle.kts" \
   2> /dev/null | head -n 1)"
 if [[ -n "$app_id" ]]; then
-  CRASH_RE="$GRADLE_CRASH_RE|AndroidRuntime: Process: ${app_id//./\\.}[.,]"
+  APP_CRASH_RE="AndroidRuntime: Process: ${app_id//./\\.}[.,]"
+  CRASH_RE="$GRADLE_CRASH_RE|$APP_CRASH_RE"
 else
   echo "CẢNH BÁO: không đọc được applicationId trong app/build.gradle.kts; chỉ dùng dòng dừng app của Gradle." >&2
+  APP_CRASH_RE=""
   CRASH_RE="$GRADLE_CRASH_RE"
 fi
+SYSTEM_KILL_PB=PB-24
 
 say() { # <verdict> <reason>
   echo "KẾT LUẬN $1: $2" >&2
@@ -120,6 +132,7 @@ run_log() { # <name> <Gradle log> <device log> [<summary>]: writes the log of on
   [[ ! -f "$DIR/$2" ]] || cat "$DIR/$2" >> "$out"
   [[ -z "${4:-}" || ! -f "$DIR/$4" ]] || cat "$DIR/$4" >> "$out"
   [[ ! -f "$DIR/$3" ]] || grep -E -- "$DEVICE_LOG_RE" "$DIR/$3" >> "$out"
+  [[ ! -f "$DIR/$3" ]] || app_kills "$DIR/$3" 2> /dev/null | cut -f2- >> "$out"
   echo "$out"
 }
 
@@ -145,6 +158,43 @@ real_failure() { # <log>: true when the app crashed or a test failed (colour cod
   [[ "$(grep -vF '> Task ' <<<"$plain" | grep -cE -- "$TEST_FAILED_RE")" != 0 ]]
 }
 
+app_kills() { # <device log>: "<dying process>\t<line>" for each line where the system kills the app (KILLED_WITH)
+  [[ -n "$app_id" && -f "$1" ]] || return 0
+  python3 -I - "$SCRIPTS/device-scenario.py" "$app_id" "$1" << 'PY'
+import importlib.util, sys
+try:
+    spec = importlib.util.spec_from_file_location("device_scenario", sys.argv[1])
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    killed_with = module.KILLED_WITH
+except Exception as error:
+    print(f"CẢNH BÁO: không đọc được KILLED_WITH của scripts/device-scenario.py ({error}); "
+          "lần app bị hệ thống giết được tính như lỗi thật.", file=sys.stderr)
+    sys.exit(2)
+app = sys.argv[2]
+for line in open(sys.argv[3], encoding="utf-8", errors="replace"):
+    found = killed_with.search(line)
+    if found:
+        package = found.group("package").split(":")[0]
+        if package == app or package.startswith(app + "."):
+            print(found.group("proc"), line.rstrip("\n"), sep="\t")
+PY
+}
+
+# True when the run was cut by the system (see the header); sets kill_by to who the app was killed with.
+killed_by_system() { # <Gradle log> <device log>, relative to $DIR
+  local kills proc plain
+  kill_by=""
+  kills="$(app_kills "$DIR/$2")" || return 1
+  [[ -n "$kills" ]] || return 1
+  [[ -z "$APP_CRASH_RE" ]] || ! grep -qE -- "$APP_CRASH_RE" "$DIR/$2" || return 1
+  plain="$(sed $'s/\033\\[[0-9;]*m//g' "$DIR/$1" 2> /dev/null)"
+  grep -qE -- "$GRADLE_CRASH_RE" <<<"$plain" || return 1
+  [[ "$(grep -vF '> Task ' <<<"$plain" | grep -E -- "$TEST_FAILED_RE" | sort -u | grep -c .)" -le 1 ]] || return 1
+  proc="$(head -n 1 <<<"$kills" | cut -f1)"
+  if [[ "$proc" == com.google.android.gms* ]]; then kill_by="Google Play services ($proc)"; else kill_by="$proc"; fi
+}
+
 # True when the checked-out commit changes the scripts the ui-test job runs or main-guard.yml. Not ui-test-needed.sh:
 # it runs in guard. A commit changing main-guard.yml whose emulator does not start (PB-15) is red: accepted risk.
 own_job_changed() {
@@ -167,6 +217,10 @@ first_real_failure() {
   log="$(run_log first ui-test-first.log logcat-first.txt)"
   first_row="$(playbook_row "$log")"
   [[ -z "$(infra_row "$first_row")" ]] || return 1
+  if killed_by_system ui-test-first.log logcat-first.txt; then
+    first_row="$SYSTEM_KILL_PB: hệ thống giết app theo $kill_by"
+    return 1
+  fi
   real_failure "$log"
 }
 
@@ -177,6 +231,9 @@ case "$OUTCOME" in
     [[ -f "$DIR/ui-test-first.log" ]] || say green "lần chạy đầu xanh, $n test."
     if first_real_failure; then
       say flaky "lần đầu đỏ thật, lần chạy lại xanh: test chập chờn."
+    fi
+    if [[ "$first_row" == "$SYSTEM_KILL_PB:"* ]]; then
+      say green "lần đầu đỏ vì ${first_row#*: } ($SYSTEM_KILL_PB, lỗi môi trường), lần chạy lại xanh; không ghi issue flaky."
     fi
     say green "lần đầu đỏ vì hạ tầng hay không rõ lý do (${first_row%%:*}), lần chạy lại xanh."
     ;;
@@ -192,6 +249,9 @@ case "$OUTCOME" in
     fi
     log="$(run_log last ui-test.log logcat.txt ui-summary.log)"
     if grep -qE -- "$CRASH_RE" "$log"; then
+      if killed_by_system ui-test.log logcat.txt; then
+        say red "tiến trình của app dừng vì hệ thống giết app theo $kill_by ($SYSTEM_KILL_PB) ở lần chạy cuối; ADR-0043 vẫn kết luận red."
+      fi
       say red "tiến trình của app dừng: $(grep -m1 -E -- "$CRASH_RE" "$log")"
     fi
     n="$(tests_run)"
