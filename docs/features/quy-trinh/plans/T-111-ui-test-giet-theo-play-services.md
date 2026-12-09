@@ -1,7 +1,7 @@
 ---
 ticket: T-111
 title: ui-test của main-guard không coi app bị giết theo Google Play services là test chập chờn
-status: approved             # draft | approved | stopped | done
+status: done                 # draft | approved | stopped | done
 version: 1                   # tăng khi plan được sửa lại sau phản hồi hoặc sau khi dừng
 risk_score:                  # chạm điểm chặn 7, không tính điểm
 risk_level: high             # low | medium | high
@@ -365,3 +365,14 @@ Không cần (E dưới 2): nạp một script Python khác bằng `importlib` �
 ## 10. Nhật ký thực hiện
 
 <!-- AI ghi khi task đã có kết quả cuối (đã merge hoặc đã dừng), trên nhánh báo cáo của phiên (auto-run.md, bước 10). Mục mới thêm vào cuối, không sửa mục cũ. -->
+
+### Làm có người 2026-12-09, phiên bản plan 1
+
+- **Kết quả:** merge bằng PR #598 (commit merge `54c133e`, 2026-12-09T06:55Z), khi dev tuanldas cho merge.
+- **Nhánh, PR:** https://github.com/VGL-Studio/app-project-template/pull/598. Commit test `07eb5c9`, code `846f218`, sửa theo rà soát `e69c700` (test) và `fb9ba9d` (code).
+- **Đã làm:** mục 3.1: `scripts/ui-test-verdict.sh` nạp `KILLED_WITH` từ `scripts/device-scenario.py`, lần đầu bị hệ thống cắt (app bị giết theo tiến trình đang chết, app không tự dừng, nhiều nhất một test đỏ, log Gradle có `Instrumentation run failed` hay `Process crashed`) không còn là lần đỏ thật: chạy lại xanh thì `green`, không ghi issue `flaky`; chạy lại đỏ vì hạ tầng thì `infra`; lần cuối bị cắt vẫn `red`, lý do nêu PB-24; nạp lỗi thì in `CẢNH BÁO`, không miễn. `.github/workflows/main-guard.yml`: bước Phân loại kết quả emulator ghi kết luận và lý do vào tóm tắt job. `scripts/ui-test-needed.sh`: `scripts/device-scenario.py` vào `UI_PATHS`. `docs/ops/failure-playbook.md`: dòng PB-24 (`that`), tệp log `scripts/tests/playbook/PB-24.log`. Không có file ngoài mục 3.2.
+- **Test viết trước:** K1 tới K13 trong `scripts/tests/run.sh`, commit trước code. Trên `07eb5c9` đúng 9 test đỏ như mục 4 (K1, K5, K6, K8, K9, K10, K11, K13 và "every row has a log file and every log file a row"); K2, K3, K4, K7, K12 xanh (đối chứng). Sau `846f218`, `scripts/tests/run.sh` in `All script tests passed`. Bốn đột biến đối chứng trên `scripts/ui-test-verdict.sh` (điều kiện gói, kiểm app tự dừng, ngưỡng số test đỏ, kiểm `Process crashed`), mỗi đột biến chỉ làm đỏ đúng một test đối chứng (K2, K3, K4, K12); làm bằng công cụ sửa tệp, trả bằng `git checkout -- scripts/ui-test-verdict.sh`.
+- **Rà soát độc lập:** 0 điểm chặn, 1 điểm nên sửa (đã sửa), 5 ghi chú; kết quả trong mô tả PR #598. Điểm nên sửa: bước `verdict` chạy bằng `bash -eo pipefail`, nên khi `ui-test-verdict.sh` thoát khác 0 phép gán dừng bước trước khi lý do vào log và tóm tắt job; thêm `|| true`, kết luận rỗng thì bước kết quả vẫn đỏ như trước. Test viết trước là biến thể của K10 chạy bằng `bash -eo pipefail -c`, đỏ (`' no no no'`) trước sửa, xanh sau sửa; thêm một test theo ghi chú: gói `com.vglstudio.templatex` không được miễn. Ghi chú chưa sửa: dòng A4 chỉ đổi nhãn, không có test; `sort -u` có thể đếm một test hai lần (lệch về phía `flaky`, an toàn); tệp chạy đột biến không có trong repo; `failure-kind.sh` và `failure-playbook.md` chưa vào `UI_PATHS` (có từ trước).
+- **Kết quả CI:** `pr-check` của PR #598 xanh. `main-guard` trên commit merge xanh (lần chạy 48247605123, job `guard` và `ui-test`); log bước Phân loại kết quả emulator có `KẾT LUẬN green: lần chạy đầu xanh, 1 test.`
+- **Lệch so với plan:** (1) K10: plan viết `${body//'${{ steps.emulator.outcome }}'/success}`; test dùng đúng dạng đó trong một phép gán, không trong ngoặc kép, để dấu nháy đơn được bỏ đúng cách; điều test kiểm không đổi. (2) Các đột biến chạy trên một tệp trích chỉ gồm khối K (cùng hàm dựng `uv_*`, `ui_steps`, `step_run`, cùng câu khẳng định) thay vì cả `scripts/tests/run.sh`, vì mỗi lần cả bộ hơn 3 phút. Ngoài ra lượt sửa theo rà soát (`e69c700`, `fb9ba9d`) thêm `|| true` ở `main-guard.yml` và hai test ngoài plan, ghi ở dòng Rà soát độc lập.
+- **Việc còn lại:** kiểm tay ở mục 4 (người): mở tóm tắt job `ui-test` của lần chạy 48247605123, thấy dòng `### Test trên emulator: green` và dòng `KẾT LUẬN`; lần đầu gặp lại dòng giết app ở một app thì tóm tắt ghi PB-24, không có bình luận `flaky` mới. Chủ ticket Nhật xác nhận lần duyệt (mục 9). App nhận qua đợt đồng bộ của `scripts/template-sync.sh`; app đã tùy biến `main-guard.yml` thì gộp tay bước `verdict`.
