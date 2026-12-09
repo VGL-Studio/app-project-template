@@ -146,21 +146,6 @@ ADR có `origin: template` đến từ dự án mẫu: trong app, không sửa; 
 - mỗi câu viết lại ghi vào nhật ký plan, mục "Test cũ viết lại (ADR-0031)" của mô tả PR và một dòng `- [ ]` ở mục Cần người kiểm tra
 - rà soát độc lập xét riêng từng câu, vi phạm là mức chặn
 
-### [ADR-0032](adr/0032-lech-nho-tu-lam-roi-bao.md): Phiên tự chạy tự làm các lệch nhỏ đã liệt kê và tự bỏ qua loại task mà môi trường không làm được, rồi báo người sau
-
-- chỉ tự làm các lệch nhỏ L1 tới L10 của quyết định 1 mà không cần plan phiên bản mới
-- ngân sách kịch bản nâng tới tổng theo công thức làm tròn lên hàng trăm, không quá trần tính từ `timeout-minutes` của `device-session.yml`, trong PR của task làm tổng vượt
-- `need` chỉ đổi thành `wait` khi có bằng chứng emulator đã có thiết bị nhờ task đã merge
-- mốc dời chỗ chỉ khi mọi dòng `-` của plan (khối chỉ có dòng `+`: dòng ngữ cảnh trên, dưới hay tiêu đề mục) có nguyên văn ở chỗ mới, đặt các dòng `+` không đổi chữ, không thì dừng theo điều kiện 3
-- test viết trước qua ngay chỉ được làm tiếp khi test chặt lại hay một đột biến làm nó thất bại, không thì dừng theo điều kiện 8
-- không dùng `@Suppress`, lint baseline hay sửa `.editorconfig` thay cho L5
-- tệp sinh ra chỉ của `scripts/foundation.py`, `scripts/status.py`
-- mã kế tiếp đã có người dùng thì lấy mã sau và sửa mọi chỗ dẫn trong cùng PR
-- lỗi khớp dòng `bo-qua-loai` của bảng tra lỗi thì bỏ qua mọi task còn lại mà lệnh `scripts/plan-check.py --touches` của dòng đó trả mã 0, làm tiếp các task khác, không kết thúc phiên, soạn danh sách chạy nháp cho task bị bỏ qua
-- không tự thêm quyền, thư viện, SDK, quảng cáo, sự kiện phân tích, không chạm production, không đổi spec, thiết kế hay câu trả lời của người, không làm yếu test, không đẩy lại lệnh bị từ chối dưới dạng khác
-- mỗi quyết định tự làm ghi vào mục "Quyết định AI đã tự làm" của báo cáo (task, loại, quyết định, lý do, cách hoàn tác), và mục Cần người kiểm tra luôn có dòng `- [ ] Quyết định AI đã tự làm: <N>`
-- rà soát độc lập xét mỗi lệch L1 tới L7, L10, lệch ngoài danh sách là mức chặn
-
 ### [ADR-0035](adr/0035-diem-chan-khong-tai-hien.md): Điểm chặn của rà soát độc lập nói code chạy sai mà test chạy thật không tái hiện được thì phiên ghi "không tái hiện" và đi tiếp, có người kiểm sau
 
 - - Chỉ ghi "không tái hiện" cho điểm chặn nói code của task chạy sai, khi đủ bốn điều: - test mới chạy code, khẳng định đúng điều và ngưỡng mà điểm chặn nêu
@@ -321,9 +306,20 @@ ADR có `origin: template` đến từ dự án mẫu: trong app, không sửa; 
 - không dùng Run now hay lịch hẹn của routine cho danh sách `start: auto`
 - không "Re-run" một lần chạy `start-run.yml` đã gọi API kích hoạt
 
-### [ADR-0050](adr/0050-lech-nho-l11-l12-l13.md): Phiên tự chạy tự làm rồi báo ba lệch nhỏ ngoài danh sách của ADR-0032, L11 sửa phần dựng của test chỉ đỏ vì máy thiếu cấu hình chung, L12 sửa điểm nên sửa chỉ về chú thích hay định dạng và L13 sửa điểm nên sửa chỉ về nội dung tài liệu
+### [ADR-0051](adr/0051-lech-nho-tu-lam-roi-bao.md): Phiên tự chạy tự làm các lệch nhỏ L1 tới L13 và tự bỏ qua loại task mà môi trường không làm được, rồi báo người sau; ở app, ngân sách kịch bản emulator đặt trong tệp chỉ của app
 
-- danh sách lệch nhỏ của ADR-0032 có thêm L11, L12 và L13, theo mọi quy tắc khác của ADR-0032
+- chỉ tự làm các lệch nhỏ L1 tới L13 của quyết định 1 mà không cần plan phiên bản mới
+- ngân sách kịch bản nâng tới tổng theo công thức làm tròn lên hàng trăm, không quá trần tính từ `timeout-minutes` của `device-session.yml`, trong PR của task làm tổng vượt
+- ở dự án mẫu nâng `DEFAULT_BUDGET` của `scripts/device-scenario.py` cùng số mặc định ghi ở `scripts/device-session.sh` và `docs/ops/test-sessions.md`, ở app nâng dòng `DEVICE_SCENARIOS_BUDGET` của `scripts/device-scenarios-app.conf` (tạo tệp nếu chưa có), không sửa mặc định trong file của dự án mẫu
+- ngân sách lấy từ biến môi trường `DEVICE_SCENARIOS_BUDGET` khi có, không có thì từ `scripts/device-scenarios-app.conf`, không có tệp thì mặc định của dự án mẫu (`DEFAULT_BUDGET` của `scripts/device-scenario.py`)
+- giá trị sai thì dừng trước bước đầu và nêu tệp, dòng, khóa, không chạy với giá trị khác
+- `need` chỉ đổi thành `wait` khi có bằng chứng emulator đã có thiết bị nhờ task đã merge
+- mốc dời chỗ chỉ khi mọi dòng `-` của plan (khối chỉ có dòng `+`: dòng ngữ cảnh trên, dưới hay tiêu đề mục) có nguyên văn ở chỗ mới, đặt các dòng `+` không đổi chữ, không thì dừng theo điều kiện 3
+- test viết trước qua ngay chỉ được làm tiếp khi test chặt lại hay một đột biến làm nó thất bại, không thì dừng theo điều kiện 8
+- không dùng `@Suppress`, lint baseline hay sửa `.editorconfig` thay cho L5
+- tệp sinh ra chỉ của `scripts/foundation.py`, `scripts/status.py`
+- mã kế tiếp đã có người dùng thì lấy mã sau và sửa mọi chỗ dẫn trong cùng PR
+- lỗi khớp dòng `bo-qua-loai` của bảng tra lỗi thì bỏ qua mọi task còn lại mà lệnh `scripts/plan-check.py --touches` của dòng đó trả mã 0, làm tiếp các task khác, không kết thúc phiên, soạn danh sách chạy nháp cho task bị bỏ qua
 - L11 chỉ sửa phần dựng của chính test đang đỏ cho nó tự đặt cấu hình chung mà máy chạy thiếu hay đặt khác (ví dụ git toàn cục, nhánh mặc định, `JAVA_HOME`, `ANDROID_HOME`, `TMPDIR`, múi giờ, ngôn ngữ; danh sách không đóng), khi tái hiện được lỗi bằng cách bỏ hay đổi cấu hình đó, câu khẳng định và giá trị mong đợi không đổi, không bỏ bước của test, với test của task đột biến bỏ code mới vẫn làm test thất bại, với test có sẵn lỗi tái hiện được trên nhánh chính sạch
 - L11 không sửa phần dùng chung của `scripts/tests/run.sh`, `scripts/tests/app.sh` hay bộ chạy test
 - L11 không sửa câu khẳng định, không sửa code đang được kiểm, không thêm cấu hình vào workflow CI hay script dựng môi trường thay cho sửa test
@@ -332,5 +328,7 @@ ADR có `origin: template` đến từ dự án mẫu: trong app, không sửa; 
 - L13 sửa điểm nên sửa không cần test viết trước chỉ khi điểm chỉ về nội dung một file Markdown trong `docs/` của mục 3.2 hay phần ngoài mục 3.2 được phép theo ADR-0029, phần sửa chỉ chạm file đó, không đổi điều plan đã duyệt nói (chỉ làm rõ, sửa thứ tự, sửa chỗ sai so với code hay plan) và `scripts/check.sh` vẫn qua
 - L13 không áp cho spec `confirmed`, plan `approved`, ADR `accepted`, trang sinh ra, hay file Markdown thuộc loại "Của dự án mẫu, app không sửa" hay "Cả hai cùng sửa" của `docs/ops/to-app.md` mục 2, hay file `README.md` hướng dẫn mà ADR-0044, mục 1 tính là tài liệu quy tắc (`docs/README.md`, `README.md` của `docs/runs/` và `docs/test-sessions/`)
 - L12 và L13 theo cùng giới hạn lần sửa và vòng rà soát lại như mọi điểm nên sửa
-- mỗi lệch L11, L12, L13 ghi vào mục "Quyết định AI đã tự làm" của báo cáo kèm cách hoàn tác
-- rà soát độc lập xét L11 kèm lệnh tái hiện như L1 tới L7 và L10, xét L12 ở vòng rà soát lại của điểm nên sửa kèm `git diff -w`, xét L13 ở vòng đó kèm `git diff` của phần sửa và câu của plan mà phần sửa dựa vào, lệch không đủ điều kiện là mức chặn
+- không tự thêm quyền, thư viện, SDK, quảng cáo, sự kiện phân tích, không chạm production, không đổi spec, thiết kế hay câu trả lời của người, không làm yếu test, không đẩy lại lệnh bị từ chối dưới dạng khác
+- mỗi quyết định tự làm ghi vào mục "Quyết định AI đã tự làm" của báo cáo (task, loại, quyết định, lý do, cách hoàn tác), và mục Cần người kiểm tra luôn có dòng `- [ ] Quyết định AI đã tự làm: <N>`
+- rà soát độc lập xét mỗi lệch L1 tới L7, L10, L11 kèm lệnh tái hiện của L11, xét L12 ở vòng rà soát lại của điểm nên sửa kèm `git diff -w`, xét L13 ở vòng đó kèm `git diff` của phần sửa và câu của plan mà phần sửa dựa vào
+- lệch ngoài danh sách hay không đủ điều kiện của mục mình là mức chặn
