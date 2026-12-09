@@ -5,7 +5,7 @@ feature: quy-trinh
 spec:                        # ticket quy trình: yêu cầu là issue from-app #579 (bài học L-198), không có spec nghiệp vụ
 scenarios: []
 owner: Nhật
-status: approved               # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
+status: on-staging             # backlog | ready | planned | approved | on-staging | accepted | released | stopped | cancelled
 risk: high                   # sửa .github/workflows/main-guard.yml và script kết luận của ui-test: điểm chặn 7, duyệt chéo
 size: M
 depends_on: []
