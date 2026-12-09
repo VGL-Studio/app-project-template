@@ -9,7 +9,7 @@ Exit 0: a row of the file table of section 3.2 (Tạo, Sửa, Ghi lại, Xóa) n
 does (prose of section 3.2 and tables of other sections do not count). A directory row (path ending in "/") counts,
 unlike in run-check.py: skipping a task that may touch the prefix is the safe side. Exit 2: wrong arguments, an empty
 prefix or no such plan. An auto-run session uses it to skip the remaining tasks a known environment error blocks
-(docs/ops/failure-playbook.md, kind bo-qua-loai; ADR-0032, L8).
+(docs/ops/failure-playbook.md, kind bo-qua-loai; ADR-0051, L8).
 
 Finds, from the plan alone, the mistakes that otherwise stop a task in the middle of the night
 (RUN-20261016-02 stopped on a test that read a file the plan changed, L-020):

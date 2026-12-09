@@ -1,12 +1,12 @@
 ---
 id: ADR-0032
 title: Phiên tự chạy tự làm các lệch nhỏ đã liệt kê và tự bỏ qua loại task mà môi trường không làm được, rồi báo người sau
-status: accepted             # proposed | accepted | superseded
+status: superseded           # proposed | accepted | superseded
 origin: template             # template: quy tắc từ dự án mẫu, app không sửa | app: quyết định riêng của app
 date: 2026-10-28
 deciders: [Nhật]
 supersedes:                  # bổ sung ADR-0029 và ADR-0031, không thay quy tắc nào của chúng
-superseded_by:
+superseded_by: ADR-0051
 ---
 
 # ADR-0032: PHIÊN TỰ CHẠY TỰ LÀM CÁC LỆCH NHỎ ĐÃ LIỆT KÊ VÀ TỰ BỎ QUA LOẠI TASK MÀ MÔI TRƯỜNG KHÔNG LÀM ĐƯỢC, RỒI BÁO NGƯỜI SAU
