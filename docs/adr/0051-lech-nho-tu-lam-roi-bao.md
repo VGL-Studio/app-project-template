@@ -1,7 +1,7 @@
 ---
 id: ADR-0051
 title: Phiên tự chạy tự làm các lệch nhỏ L1 tới L13 và tự bỏ qua loại task mà môi trường không làm được, rồi báo người sau; ở app, ngân sách kịch bản emulator đặt trong tệp chỉ của app
-status: proposed             # proposed | accepted | superseded
+status: accepted             # proposed | accepted | superseded
 origin: template             # template: quy tắc từ dự án mẫu, app không sửa | app: quyết định riêng của app
 date: 2026-12-09
 deciders: [tuanldas]

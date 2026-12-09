@@ -306,8 +306,6 @@ ADR có `origin: template` đến từ dự án mẫu: trong app, không sửa; 
 - không dùng Run now hay lịch hẹn của routine cho danh sách `start: auto`
 - không "Re-run" một lần chạy `start-run.yml` đã gọi API kích hoạt
 
-## Đang đề xuất, chưa duyệt chính thức (vẫn làm theo khi tài liệu quy trình dẫn tới)
-
 ### [ADR-0051](adr/0051-lech-nho-tu-lam-roi-bao.md): Phiên tự chạy tự làm các lệch nhỏ L1 tới L13 và tự bỏ qua loại task mà môi trường không làm được, rồi báo người sau; ở app, ngân sách kịch bản emulator đặt trong tệp chỉ của app
 
 - chỉ tự làm các lệch nhỏ L1 tới L13 của quyết định 1 mà không cần plan phiên bản mới
