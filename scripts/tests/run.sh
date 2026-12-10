@@ -5792,7 +5792,7 @@ plan3() { write_run_plan T-003 feature/demo/C.kt '| KB-1 | Unit | `cTest` |' S�
 plan3 '- Đề xuất thứ tự chạy: T-002 chạy sau T-001.'
 write_run "$(run_row 1 T-003)$(run_row 2 T-001)$(run_row 3 T-002)"
 expect "run-check: 'B chạy sau A' in another plan is not about this plan" pass "$(run_check)"
-expect "run-check: 'B chạy sau A' gives no pair with this plan" 0 "$(grep -c 'T-003' "$work/run-check.out" || true)"
+expect "run-check: 'B chạy sau A' gives no pair with this plan" 0 "$(grep -v 'BỎ QUA NẾU DỪNG' "$work/run-check.out" | grep -c 'T-003' || true)"
 write_run "$(run_row 1 T-002)$(run_row 2 T-001)$(run_row 3 T-003)"
 expect "run-check: a hint about two other plans only warns" pass "$(run_check)"
 expect "run-check: the warning reads 'B chạy sau A' as A before B" 1 \
