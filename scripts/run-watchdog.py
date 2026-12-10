@@ -14,9 +14,11 @@ WATCHDOG_STALL_MINUTES (60). While a workflow run of the repository is queued or
 last commit on one of the session's branches (or on main, by push or by hand: device-session, staging), the
 session may be waiting for it, so the issue waits until WATCHDOG_HARD_MINUTES (90). A quiet run gets one open
 issue "session-stalled: RUN-..." whose body has the prompt to paste (docs/ops/staging-and-runs.md, 2.7); the body
-is refreshed on later runs. When a job of the repository has waited for a self-hosted runner for
-WATCHDOG_RUNNER_QUEUE_MINUTES (75, the wait of scripts/wait-run.sh code 7) with nothing of its run going, the body
-names it first: a person fixes the runner before pasting the prompt (ADR-0042). Those jobs are read only when an
+is refreshed on later runs. A list opened on a developer machine (opened_as: local, else open_with: local, as
+scripts/resume-check.py reads it) gets the local reopening prompt of that section instead of the claude --cloud one.
+When a job of the repository has waited for a self-hosted runner for WATCHDOG_RUNNER_QUEUE_MINUTES (75, the wait of
+scripts/wait-run.sh code 7) with nothing of its run going, the body names it first: a person fixes the runner
+before pasting the prompt (ADR-0042). Those jobs are read only when an
 issue is about to be opened or updated. The issue is closed when the run has a new commit or is no longer
 "running". A run file left "running" on an old report branch keeps its issue open until a person sets it to
 "finished".
@@ -217,20 +219,44 @@ def runner_waits(now):
     return waits
 
 
-def body_for(run_id, run_file, latest, quiet, note, waits=()):
-    # The prompt of docs/ops/staging-and-runs.md, section 2.7, plus its "phiên tiếp tục" line ("Khi phiên bị ngắt").
-    resume = (
-        "Bạn đang chạy một phiên tự chạy của repo này, mở bằng claude --cloud, không qua routine hay start-run.yml. "
-        "Đọc CLAUDE.md, docs/CLAUDE.md và docs/auto-run.md, rồi làm đúng quy trình trong docs/auto-run.md.\n\n"
-        f"Danh sách chạy: {run_file}. Danh sách không có trạng thái approved thì không làm task nào, "
-        "kết thúc phiên và báo lý do.\n\n"
-        "Nhánh: không làm việc trên nhánh mặc định của phiên này. Tạo nhánh báo cáo và nhánh riêng cho từng task "
-        "đúng như docs/auto-run.md. Làm nhánh báo cáo trong một worktree riêng "
-        f"(git worktree add ../report claude/{run_id}-report), để không đổi nhánh dưới bản build của task.\n\n"
-        "Ghi vào mục Kiểm tra đầu phiên: phiên mở bằng claude --cloud để dùng cloud session credits.\n\n"
-        "Đây là phiên tiếp tục: nhánh báo cáo đã có, danh sách chạy đang running. "
-        "Làm theo docs/auto-run.md, mục 4, Tiếp tục phiên sau khi hết hạn mức."
-    )
+def opened_locally(fields):
+    """True when the session was opened on a developer machine: opened_as, else open_with, says local (as
+    scripts/resume-check.py reads it)."""
+    return (fields.get("opened_as") or fields.get("open_with") or "").lower() == "local"
+
+
+def body_for(run_id, run_file, latest, quiet, note, waits=(), local=False):
+    resume_line = ("Đây là phiên tiếp tục: nhánh báo cáo đã có, danh sách chạy đang running. "
+                   "Làm theo docs/auto-run.md, mục 4, Tiếp tục phiên sau khi hết hạn mức.")
+    approved = (f"Danh sách chạy: {run_file}. Danh sách không có trạng thái approved thì không làm task nào, "
+                "kết thúc phiên và báo lý do.\n\n")
+    if local:
+        # The local reopening prompt of docs/ops/staging-and-runs.md, section 2.7 ("Phiên local bị ngắt"). The
+        # claude --cloud prompt would make the session write opened_as: cloud, which resume-run.yml continues.
+        resume = (
+            "Bạn đang chạy một phiên tự chạy của repo này trên máy của dev (phiên local), không qua routine, "
+            "start-run.yml hay claude --cloud. Đọc CLAUDE.md, docs/CLAUDE.md và docs/auto-run.md, rồi làm đúng quy "
+            "trình trong docs/auto-run.md.\n\n"
+            + approved
+            + "Nhánh: làm trong thư mục repo này, nhánh báo cáo và nhánh task như docs/auto-run.md "
+            "(docs/ops/session-capabilities.md, dòng local).\n\n"
+            + resume_line
+            + " Ghi opened_as: local vào danh sách chạy trên nhánh báo cáo."
+        )
+    else:
+        # The prompt of docs/ops/staging-and-runs.md, section 2.7, plus its "phiên tiếp tục" line ("Khi phiên bị
+        # ngắt").
+        resume = (
+            "Bạn đang chạy một phiên tự chạy của repo này, mở bằng claude --cloud, không qua routine hay "
+            "start-run.yml. Đọc CLAUDE.md, docs/CLAUDE.md và docs/auto-run.md, rồi làm đúng quy trình trong "
+            "docs/auto-run.md.\n\n"
+            + approved
+            + "Nhánh: không làm việc trên nhánh mặc định của phiên này. Tạo nhánh báo cáo và nhánh riêng cho từng "
+            "task đúng như docs/auto-run.md. Làm nhánh báo cáo trong một worktree riêng "
+            f"(git worktree add ../report claude/{run_id}-report), để không đổi nhánh dưới bản build của task.\n\n"
+            "Ghi vào mục Kiểm tra đầu phiên: phiên mở bằng claude --cloud để dùng cloud session credits.\n\n"
+            + resume_line
+        )
     last = latest.strftime("%Y-%m-%d %H:%M UTC") if latest else "không rõ"
     lines = [
         f"Phiên `{run_id}` vẫn `running` trên nhánh `claude/{run_id}-report`, nhưng không có commit nào "
@@ -244,19 +270,34 @@ def body_for(run_id, run_file, latest, quiet, note, waits=()):
                          "không còn job nào của lần chạy đó đang chạy.")
         check = (f"máy runner tự host của repo trước ({RUNNER_DOC})" if RUNNER_DOC else
                  "máy runner hay biến `HEAVY_RUNNER` trước (docs/ops/self-hosted-runner.md, mục 8)")
+        after = ("mở lại phiên `local` trên máy và dán đoạn dưới." if local else
+                 "phiên routine được `resume-run.yml` tự tiếp tục; phiên `claude --cloud` thì dán đoạn dưới.")
         lines += [
             "",
             f"Phiên dừng vì máy runner, không vì code (`scripts/wait-run.sh` mã 7): người phụ trách hạ tầng xem {check}. "
-            "Job còn chờ thì chưa dán đoạn dưới: phiên mới cũng dừng ở đó. Job đã chạy thì phiên routine được "
-            "`resume-run.yml` tự tiếp tục; phiên `claude --cloud` thì dán đoạn dưới.",
+            f"Job còn chờ thì chưa dán đoạn dưới: phiên mới cũng dừng ở đó. Job đã chạy thì {after}",
             "",
         ]
+    if local:
+        lines.append(
+            "Người làm: danh sách mở trên máy của dev (`opened_as: local`), `resume-run.yml` không tiếp tục nó. "
+            "Xem phiên trên máy đó còn chạy không (terminal đã mở Claude Code). Đã dừng thì mở lại trên chính máy "
+            "đó, cùng thư mục repo (commit chưa đẩy của phiên cũ nằm ở đó), dưới `caffeinate -dimsu` hay "
+            "`systemd-inhibit`, và dán đoạn dưới (docs/ops/staging-and-runs.md, mục 2.7, Phiên `local` bị ngắt). "
+            "Không mở lại bằng `claude --cloud` hay prompt `claude --cloud` của mục 2.7: phiên đó ghi "
+            "`opened_as: cloud`, rồi `resume-run.yml` có thể mở thêm một phiên trên cùng danh sách. Máy không làm "
+            "tiếp được thì chuyển sang routine bằng `start-run` có `force` (docs/auto-run.md, mục 4, Phiên `local`).")
+    else:
+        lines.append(
+            "Người làm: xem phiên còn chạy không (claude.ai/code hoặc terminal đã mở `claude --cloud`). "
+            "Phiên mở bằng routine (`start-run.yml`) thì `resume-run.yml` tự kích hoạt lại khi các nhánh của phiên "
+            "90 phút không có commit, nhưng không trong 90 phút sau lần kích hoạt trước, và lịch chạy mỗi giờ: "
+            "lần kế tiếp có thể chậm tới khoảng 2 giờ sau lần kích hoạt trước, và lần đầu tới khoảng 2 giờ 30 phút "
+            "sau commit cuối; lâu hơn khi lịch của GitHub trễ (docs/ops/staging-and-runs.md, "
+            "mục 2.6); không mở thêm phiên tay, kẻo hai phiên cùng chạy. Phiên `claude --cloud` đã dừng thì mở lại "
+            "bằng `claude --cloud` và dán đoạn dưới (docs/ops/staging-and-runs.md, mục 2.7, Khi phiên bị ngắt); "
+            "phiên mới đẩy nhánh báo cáo ngay ở bước đầu (giờ tiếp tục), nên `resume-run.yml` không kích hoạt thêm.")
     lines += [
-        "Người làm: xem phiên còn chạy không (claude.ai/code hoặc terminal đã mở `claude --cloud`). "
-        "Phiên mở bằng routine (`start-run.yml`) thì `resume-run.yml` tự tiếp tục sau 90 phút không có commit: "
-        "không mở thêm phiên tay, kẻo hai phiên cùng chạy. Phiên `claude --cloud` đã dừng thì mở lại bằng "
-        "`claude --cloud` và dán đoạn dưới (docs/ops/staging-and-runs.md, mục 2.7, Khi phiên bị ngắt); "
-        "phiên mới đẩy nhánh báo cáo ngay ở bước đầu (giờ tiếp tục), nên `resume-run.yml` không kích hoạt thêm.",
         "",
         "```text",
         resume,
@@ -332,7 +373,7 @@ def main():
             note = "Phiên bắt đầu hơn 24 giờ trước: `resume-run.yml` không tự tiếp tục; người quyết định."
         if waits is None:
             waits = runner_waits(now)
-        body = body_for(run_id, run_file, latest, quiet, note, waits)
+        body = body_for(run_id, run_file, latest, quiet, note, waits, opened_locally(fields))
         writes.append(lambda n=number, b=body, q=quiet, r=run_id: report(n, b, q, r))
     for run_id, number in sorted(open_issues.items()):
         if run_id not in running:

@@ -3100,20 +3100,24 @@ expect "wait-run: a draft PR and a conflicting PR without a run still stop first
 resume_check() { # <run status> <minutes since the last commit> [extra routes JSON]; prints the run file or nothing
   # RESUME_QUEUED and RESUME_IN_PROGRESS answer the Actions runs not finished (none by default), RESUME_ROUTES adds
   # routes (starting with a comma), RESUME_ERRORS the failed reads, RESUME_ERR keeps stderr. Returns the exit code.
+  # RESUME_FRONT adds front matter lines to the run file (JSON escapes, each ending in \n); RESUME_START_RUNS and
+  # RESUME_RESUME_RUNS answer the runs of start-run.yml and resume-run.yml (none by default).
   local last empty='{"total_count": 0, "workflow_runs": []}' errors="${RESUME_ERRORS:-}"
   [[ -n "$errors" ]] || errors='{}'
   last="$(python3 -c "import datetime as d; print((d.datetime(2026,10,18,3,0,tzinfo=d.timezone.utc)-d.timedelta(minutes=$2)).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
   cat > "$work/resume.json" << JSON
 {"routes": {
   "branches?per_page=100&page=1": [{"name": "main"}, {"name": "claude/RUN-20261018-01-report"}, {"name": "claude/T-007-x"}, {"name": "claude/T-099-other"}],
-  "contents/docs/runs/RUN-20261018-01.md?ref=claude/RUN-20261018-01-report": "---\nid: RUN-20261018-01\nstatus: $1\nstarted_at: 2026-10-17 22:00 UTC\n---\n\n## 1. Danh sách chạy\n\n| 1 | T-007 | demo |\n",
+  "contents/docs/runs/RUN-20261018-01.md?ref=claude/RUN-20261018-01-report": "---\nid: RUN-20261018-01\nstatus: $1\n${RESUME_FRONT:-}started_at: 2026-10-17 22:00 UTC\n---\n\n## 1. Danh sách chạy\n\n| 1 | T-007 | demo |\n",
   "commits/claude/RUN-20261018-01-report": {"commit": {"committer": {"date": "2026-10-17T22:05:00Z"}}},
   "commits/claude/T-007-x": {"commit": {"committer": {"date": "$last"}}},
   "commits/claude/T-099-other": {"commit": {"committer": {"date": "2026-10-18T02:59:00Z"}}},
   "issues?state=open&labels=main-broken&per_page=10": ${3:-[]},
   "issues?state=open&labels=env-broken&per_page=10": [],
   "actions/runs?status=queued&per_page=20": ${RESUME_QUEUED:-$empty},
-  "actions/runs?status=in_progress&per_page=20": ${RESUME_IN_PROGRESS:-$empty}${RESUME_ROUTES:-}
+  "actions/runs?status=in_progress&per_page=20": ${RESUME_IN_PROGRESS:-$empty},
+  "actions/workflows/start-run.yml/runs?per_page=20": ${RESUME_START_RUNS:-$empty},
+  "actions/workflows/resume-run.yml/runs?per_page=20": ${RESUME_RESUME_RUNS:-$empty}${RESUME_ROUTES:-}
 }, "errors": $errors}
 JSON
   PATH="$work/bin:$PATH" FIXTURE="$work/resume.json" GITHUB_REPOSITORY=o/r RESUME_NOW=2026-10-18T03:00:00Z \
@@ -3192,6 +3196,59 @@ expect "resume-check: unreadable Actions runs continue nothing, exit 1" "1|" "$r
 rs_code=0
 rs_out="$(RESUME_QUEUED=null resume_check running 120)" || rs_code=$?
 expect "resume-check: an odd answer for the Actions runs continues nothing, exit 1" "1|" "$rs_code|$rs_out"
+# A list opened on a developer machine (local) is never continued: a routine would be a second session on the same
+# list while the machine still works on it. opened_as, the way the session was really opened, wins over open_with.
+rl_check() { # <front matter lines>; "<exit code>|<stdout>|<stderr lines about a local list>"
+  local code=0 out
+  out="$(RESUME_FRONT="$1" RESUME_ERR="$work/resume.err" resume_check running 120)" || code=$?
+  echo "$code|$out|$(grep -c 'mở bằng local' "$work/resume.err" || true)"
+}
+expect "resume-check: a list opened local, by open_with or by opened_as, is not continued; opened_as routine is" \
+  "0||1 0||1 0||1 $rs_file $rs_file" \
+  "$(rl_check 'open_with: local\n') $(rl_check 'open_with: routine\nopened_as: local\n') $(rl_check 'open_with: Local   # máy dev\n') $(rl_check 'open_with: local\nopened_as: routine\n') $(rl_check 'open_with: routine\n')"
+# No second fire within 90 minutes of a fire for the same list by start-run.yml or resume-run.yml: the new session
+# may still be building its environment, and a second caller (a cron on a self-hosted runner, a run by hand) would
+# open a second session. A fire step that ran counts even when its job then failed (the call may have been made).
+rf_jobs() { # <job name> <step name> <step conclusion> <step completed at>
+  printf '{"jobs": [{"name": "%s", "status": "completed", "completed_at": "%s", "steps": [{"name": "%s", "status": "completed", "conclusion": "%s", "completed_at": "%s"}]}]}' \
+    "$1" "$4" "$2" "$3" "$4"
+}
+rf_check() { # <start or resume> <run updated at> <jobs JSON>; "<exit code>|<stdout>|<stderr lines about a fire>"
+  local code=0 out runs routes
+  runs="$(printf '{"total_count": 1, "workflow_runs": [{"id": 301, "updated_at": "%s"}]}' "$2")"
+  routes=", \"actions/runs/301/jobs?filter=all&per_page=50\": $3"
+  if [[ "$1" == start ]]; then
+    out="$(RESUME_START_RUNS="$runs" RESUME_ROUTES="$routes" RESUME_ERR="$work/resume.err" resume_check running 120)" || code=$?
+  else
+    out="$(RESUME_RESUME_RUNS="$runs" RESUME_ROUTES="$routes" RESUME_ERR="$work/resume.err" resume_check running 120)" || code=$?
+  fi
+  echo "$code|$out|$(grep -c 'vừa kích hoạt routine' "$work/resume.err" || true)"
+}
+rf_same="fire docs/runs/RUN-20261018-01.md"
+expect "resume-check: not again within 90 minutes of a start-run fire for the same list, even a failed job" \
+  "0||1 0||1" \
+  "$(rf_check start 2026-10-18T02:31:00Z "$(rf_jobs "$rf_same" 'Kích hoạt routine' success 2026-10-18T02:30:00Z)") $(rf_check start 2026-10-18T02:31:00Z "$(rf_jobs "$rf_same" 'Kích hoạt routine' failure 2026-10-18T02:30:00Z)")"
+expect "resume-check: the message names the workflow, the minutes and the run" "1" \
+  "$(grep -c 'start-run.yml vừa kích hoạt routine cho danh sách này 30 phút trước (lần chạy 301)' "$work/resume.err" || true)"
+expect "resume-check: a start-run fire over 90 minutes ago, for another list, or that never called, does not hold" \
+  "$rs_file $rs_file $rs_file $rs_file" \
+  "$(rf_check start 2026-10-18T02:55:00Z "$(rf_jobs "$rf_same" 'Kích hoạt routine' success 2026-10-18T01:20:00Z)") $(rf_check start 2026-10-18T02:31:00Z "$(rf_jobs 'fire docs/runs/RUN-20261017-02.md' 'Kích hoạt routine' success 2026-10-18T02:30:00Z)") $(rf_check start 2026-10-18T02:31:00Z "$(rf_jobs "$rf_same" 'Kích hoạt routine' skipped 2026-10-18T02:30:00Z)") $(rf_check start 2026-10-18T02:31:00Z "$(rf_jobs "$rf_same" 'Kiểm tra lại ngay trước khi kích hoạt' failure 2026-10-18T02:30:00Z)")"
+expect "resume-check: a run not updated for 90 minutes is not read" "$rs_file" \
+  "$(RESUME_ERRORS='{"actions/runs/301/jobs?filter=all&per_page=50": "HTTP 500"}' rf_check start 2026-10-18T01:20:00Z '{"jobs": []}')"
+expect "resume-check: not again within 90 minutes of a resume-run fire, even a failed job" "0||1 0||1" \
+  "$(rf_check resume 2026-10-18T02:41:00Z "$(rf_jobs resume 'Kích hoạt lại routine' success 2026-10-18T02:40:00Z)") $(rf_check resume 2026-10-18T02:41:00Z "$(rf_jobs resume 'Kích hoạt lại routine' failure 2026-10-18T02:40:00Z)")"
+expect "resume-check: a resume-run that fired nothing, or fired before the list started, does not hold" \
+  "$rs_file $rs_file" \
+  "$(rf_check resume 2026-10-18T02:41:00Z "$(rf_jobs resume 'Kích hoạt lại routine' skipped 2026-10-18T02:40:00Z)") $(RESUME_FIRE_MINUTES=600 rf_check resume 2026-10-17T21:31:00Z "$(rf_jobs resume 'Kích hoạt lại routine' success 2026-10-17T21:30:00Z)")"
+rs_code=0
+rs_out="$(RESUME_ERRORS='{"actions/workflows/start-run.yml/runs?per_page=20": "HTTP 500"}' resume_check running 120)" || rs_code=$?
+expect "resume-check: unreadable start-run runs continue nothing, exit 1" "1|" "$rs_code|$rs_out"
+rs_code=0
+rs_out="$(RESUME_RESUME_RUNS=null resume_check running 120)" || rs_code=$?
+expect "resume-check: an odd answer for the resume-run runs continues nothing, exit 1" "1|" "$rs_code|$rs_out"
+# resume-check.py finds the fires by these job and step names (and the resume job has no name of its own).
+expect "resume-check: start-run.yml and resume-run.yml keep the job and step names it reads" "1 1 1 1 0" \
+  "$(grep -c '^    name: fire \${{ needs.check.outputs.run_file }}$' .github/workflows/start-run.yml) $(grep -cx '      - name: Kích hoạt routine' .github/workflows/start-run.yml) $(grep -cx '  resume:' .github/workflows/resume-run.yml) $(grep -cx '      - name: Kích hoạt lại routine' .github/workflows/resume-run.yml) $(grep -c '^    name:' .github/workflows/resume-run.yml || true)"
 
 # run-watchdog.py opens an issue when a running session has no commit for 60 minutes, so a person can
 # continue a `claude --cloud` session that resume-run.yml does not continue (L-044, L-109).
@@ -3217,7 +3274,7 @@ watchdog() { # <run status> <minutes since the last commit> [workflow runs: "min
   cat > "$work/wd.json" << JSON
 {"routes": {
   "branches?per_page=100&page=1": [{"name": "main"}, {"name": "claude/RUN-20261027-05-report"}, {"name": "claude/T-062-x"}, {"name": "claude/T-099-other"}],
-  "contents/docs/runs/RUN-20261027-05.md?ref=claude/RUN-20261027-05-report": "---\nid: RUN-20261027-05\nstatus: $1\nstarted_at: ${5:-2026-10-27T09:00:00Z}\n---\n\n## 1. Danh sách chạy\n\n| 1 | T-062 | demo |\n",
+  "contents/docs/runs/RUN-20261027-05.md?ref=claude/RUN-20261027-05-report": "---\nid: RUN-20261027-05\nstatus: $1\nstarted_at: ${5:-2026-10-27T09:00:00Z}\n${WD_FIELDS:-}---\n\n## 1. Danh sách chạy\n\n| 1 | T-062 | demo |\n",
   "commits/claude/RUN-20261027-05-report": {"commit": {"committer": {"date": "2026-10-27T09:05:00Z"}}},
   "commits/claude/T-062-x": {"commit": {"committer": {"date": "$last"}}},
   "commits/claude/T-099-other": {"commit": {"committer": {"date": "2026-10-27T11:59:00Z"}}},
@@ -3241,6 +3298,31 @@ expect "run-watchdog: the issue body has the whole prompt of staging-and-runs 2.
   "$(grep -c '^Danh sách chạy: docs/runs/RUN-20261027-05.md. Danh sách không có trạng thái approved' "$work/wd.out")"
 expect "run-watchdog: the prompt names this run's report branch" 1 "$(grep -c 'git worktree add ../report claude/RUN-20261027-05-report' "$work/wd.out")"
 expect "run-watchdog: the body warns that a routine session is resumed by resume-run" 1 "$(grep -c 'không mở thêm phiên tay' "$work/wd.out")"
+# resume-check.py keeps a reactivation 90 minutes from the last one and runs hourly, so the next one may take about
+# 2 hours: the body must not promise a resume right after 90 quiet minutes.
+expect "run-watchdog: the routine text says the next reactivation may take about 2 hours" 1 \
+  "$(grep -c 'chậm tới khoảng 2 giờ' "$work/wd.out" || true)"
+expect "run-watchdog: ... and no longer promises a resume right after 90 minutes" 0 \
+  "$(grep -c 'tự tiếp tục sau 90 phút không có commit' "$work/wd.out" || true)"
+# A list opened on a developer machine (opened_as, else open_with, as resume-check.py reads them) is not continued by
+# resume-run.yml, and the claude --cloud prompt would make the reopened session write opened_as: cloud, which
+# resume-run.yml continues: a second session on the list while the machine may still work on it.
+wd_local_line='Bạn đang chạy một phiên tự chạy của repo này trên máy của dev (phiên local)'
+WD_FIELDS='opened_as: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: a quiet local session opens an issue too" "POST issues" "$(wd_writes)"
+expect "run-watchdog: ... whose prompt is the local reopening prompt" 1 "$(grep -c "^$wd_local_line" "$work/wd.out" || true)"
+expect "run-watchdog: ... which is a resume and writes opened_as: local" "1 1" \
+  "$(grep -c 'Đây là phiên tiếp tục: nhánh báo cáo đã có' "$work/wd.out" || true) $(grep -c 'Ghi opened_as: local' "$work/wd.out" || true)"
+expect "run-watchdog: ... never the claude --cloud prompt" 0 "$(grep -c 'mở bằng claude --cloud' "$work/wd.out" || true)"
+expect "run-watchdog: ... and does not tell to wait for resume-run" 0 "$(grep -c 'không mở thêm phiên tay' "$work/wd.out" || true)"
+WD_FIELDS='open_with: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: without opened_as, open_with: local gives the local prompt" 1 \
+  "$(grep -c "^$wd_local_line" "$work/wd.out" || true)"
+WD_FIELDS='opened_as: routine\nopen_with: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: opened_as wins over open_with" "0 1" \
+  "$(grep -c "^$wd_local_line" "$work/wd.out" || true) $(grep -c 'không mở thêm phiên tay' "$work/wd.out" || true)"
+expect "run-watchdog: staging-and-runs 2.7 has the local reopening prompt the issue carries" 1 \
+  "$(grep -c "^$wd_local_line" docs/ops/staging-and-runs.md || true)"
 expect "run-watchdog: the quiet time counts the latest commit of any branch of the run" 1 \
   "$(grep -c 'không có commit nào trong 70 phút' "$work/wd.out")"
 watchdog running 59 > /dev/null
@@ -4911,13 +4993,14 @@ ls_shell_bin "$ls_dir/shell-bsdsed" 5.2 bsd
 ls_shell_bin "$ls_dir/shell-noversion" none gnu
 # ls_run <home> [args...]: runs local-setup.sh with the fakes as a Mac on arm64 unless LS_OS, LS_ARCH say otherwise,
 # with bash 5 and GNU sed first on PATH unless LS_SHELL_BIN names another ls_shell_bin dir; prints the exit code;
-# output in $ls_dir/out.
+# output in $ls_dir/out. LS_MEM (bytes) and LS_MEMINFO (a /proc/meminfo stand-in) give the memory size.
 ls_run() {
   local home="$1"; shift
   set +e
   PATH="${LS_SHELL_BIN:-$ls_dir/shell-ok}:$PATH" \
     HOME="$home" XDG_DATA_HOME="" LS_DIR="$ls_dir" CURL="$ls_dir/bin/curl" \
     LOCAL_SETUP_OS="${LS_OS:-Darwin}" LOCAL_SETUP_ARCH="${LS_ARCH:-arm64}" \
+    LOCAL_SETUP_MEM_BYTES="${LS_MEM:-}" LOCAL_SETUP_MEMINFO="${LS_MEMINFO:-/proc/meminfo}" \
     LOCAL_SETUP_ADOPTIUM_API=https://api.example.test/v3 LOCAL_SETUP_GOOGLE_REPO=https://dl.example.test/repository \
     scripts/local-setup.sh "$@" > "$ls_dir/out" 2>&1
   echo $?
@@ -5005,6 +5088,16 @@ expect "local-setup.sh --check passes bash 5 and GNU sed first on PATH" "1 1" \
   "$(grep -c "^QUA: bash 5.2 đầu PATH ($ls_dir/shell-ok/bash)$" "$ls_dir/out" || true) $(grep -c "^QUA: GNU sed đầu PATH ($ls_dir/shell-ok/sed)$" "$ls_dir/out" || true)"
 expect "local-setup.sh --check lists every package" 4 "$(grep -c '^QUA: \(platform-tools\|platforms;\|build-tools;\)' "$ls_dir/out" || true)"
 expect "local-setup.sh --check finds platforms;android-37.0" 1 "$(grep -cxF 'QUA: platforms;android-37.0' "$ls_dir/out" || true)"
+# A machine with little memory runs every module's tests for hours: --check suggests the CI check mode of a local
+# session (docs/auto-run.md, section 2), without failing.
+expect "local-setup.sh --check suggests the CI check mode below 24 GB, still passing" "0 1" \
+  "$(LS_MEM=17179869184 ls_run "$ls_dir/home-mac" --check) $(grep -c '^GỢI Ý: máy có 16 GB RAM, dưới 24 GB: .*kiểm bằng CI' "$ls_dir/out" || true)"
+expect "local-setup.sh --check suggests nothing with 32 GB or a size it cannot read" "0 0 0 0" \
+  "$(LS_MEM=34359738368 ls_run "$ls_dir/home-mac" --check) $(grep -c '^GỢI Ý:' "$ls_dir/out" || true) $(LS_MEM=abc ls_run "$ls_dir/home-mac" --check) $(grep -c '^GỢI Ý:' "$ls_dir/out" || true)"
+printf 'MemTotal:       16303044 kB\nMemFree:          100000 kB\n' > "$ls_dir/meminfo"
+LS_OS=Linux LS_MEMINFO="$ls_dir/meminfo" ls_run "$ls_dir/home-mac" --check > /dev/null
+expect "local-setup.sh --check reads the memory of a Linux machine from /proc/meminfo, rounded to the nearest GB" 1 \
+  "$(grep -c '^GỢI Ý: máy có 16 GB RAM, dưới 24 GB' "$ls_dir/out" || true)"
 # macOS ships bash 3.2 and BSD sed: --check says so even when the JDK and the SDK are in place.
 expect "local-setup.sh --check fails with bash 3.2 first on PATH" 1 \
   "$(LS_SHELL_BIN="$ls_dir/shell-bash3" ls_run "$ls_dir/home-mac" --check)"
