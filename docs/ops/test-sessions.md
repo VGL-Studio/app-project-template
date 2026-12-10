@@ -115,6 +115,9 @@ Dòng `note` có `hộp thoại đồng ý hiện muộn`, `mở lại` hay `b�
 | `desc=<chuỗi>` | `content-desc` |
 | `text=<chuỗi>` | chữ hiển thị |
 | `str=<tên chuỗi>` | giá trị trong `res/values/strings.xml` của mọi module, khớp cả `text` lẫn `content-desc` |
+| `named=<tên>` | một nhãn có sẵn trong `NAMED_SELECTORS` của `scripts/device-scenario.py`, khớp `text` hay `content-desc` bằng một chữ bất kỳ trong danh sách của nhãn, ví dụ `named=ad_continue` |
+
+**Bộ chọn có tên.** Phần giao diện không thuộc app (SDK quảng cáo) vẽ chữ theo ngôn ngữ của máy, không theo ngôn ngữ của app mà `fresh` đặt về `en`, nên `text="Continue to app"` không khớp trên máy để tiếng Việt. `named=<tên>` khớp mọi chữ của nhãn đó trong `NAMED_SELECTORS`, một danh sách duy nhất trong script. Có sẵn `named=ad_continue`: nút tiếp tục vào app của quảng cáo mở app thử ("Continue to app", "Tiếp tục đến ứng dụng"). Tên không có trong danh sách là lỗi tệp (`check` báo dòng và các tên có sẵn). Thêm ngôn ngữ: chép đúng chữ của nút từ một bản `uiautomator dump` trên máy để ngôn ngữ đó (ví dụ `fail.xml` của tệp lỗi), thêm vào bộ chữ của nhãn trong `NAMED_SELECTORS`, kèm một dòng test trong `scripts/tests/run.sh` nếu nút nằm ở chỗ khác (`text` hay `content-desc`) so với các test có sẵn. Không đổi ngôn ngữ của máy để kịch bản qua.
 
 Bộ lọc thêm: `in=<testTag>` (trong cây con của phần tử có tag đó), `index=<n>` (phần tử thứ n, đếm từ 1), `selected=true`, `clickable=true`, `enabled=true`. Nhiều bộ chọn ngăn bằng ` | ` nghĩa là khớp một trong số đó.
 
@@ -158,7 +161,7 @@ Sau mỗi lệnh `device`, trình chạy đọc màn hình tới khi hai lần d
 - Interstitial: `wait text="Close" | id=<màn đích> 20`, rồi `tap_if text="Close"`. Quảng cáo thử của AdMob vẽ nút đóng trong `WebView`: node chỉ có chữ `Close`, không có `resource-id`, nên không chọn bằng `id=` được.
 - Native toàn màn hình mở bằng `rememberShowFullScreenAd`, và native hiện ngay sau khi interstitial đóng (bản staging bật sẵn): `wait str=ads_close_full_screen | id=<màn đích> 20`, rồi `tap_if str=ads_close_full_screen`. Nút đóng chỉ hiện sau khi đếm ngược `time_close_native` (mặc định 5 giây) xong, nên số giây chờ lớn hơn đếm ngược. Trang native của một bước trong luồng không có nút đóng và không phủ lên màn khác, nên không cần cặp này.
 - Sau một nút có interstitial, kịch bản viết cặp interstitial rồi cặp native, theo thứ tự đó (bản staging bật sẵn native sau interstitial): màn đích chỉ mở khi native đóng.
-- App open thử của AdMob: nút "Continue to app" có thể nằm ở chữ hay ở `content-desc`, nên chọn cả hai, `text="Continue to app" | desc="Continue to app"`.
+- App open thử của AdMob: nút "Continue to app" theo ngôn ngữ của máy và có thể nằm ở chữ hay ở `content-desc`, nên chọn bằng `named=ad_continue` (Bộ chọn có tên, trên): `wait named=ad_continue | id=<màn đích> 60`, rồi `tap_if named=ad_continue`. Không viết cứng `text="Continue to app"`.
 - Cuối cùng `wait id=<màn đích> 15`.
 
 **Bảng của hệ thống.** Monkey chạy ngay trước các tệp kịch bản và có thể vuốt từ mép trên, để bảng thông báo hay cài đặt nhanh mở đè lên app; khi đó mọi lần dump chỉ có node của `com.android.systemui`. Màn hình khóa cũng chỉ có node của `com.android.systemui`: khi đó lệnh đóng bảng không có tác dụng, dòng `note` vẫn ghi, và tệp vẫn lỗi.
