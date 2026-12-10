@@ -3274,7 +3274,7 @@ watchdog() { # <run status> <minutes since the last commit> [workflow runs: "min
   cat > "$work/wd.json" << JSON
 {"routes": {
   "branches?per_page=100&page=1": [{"name": "main"}, {"name": "claude/RUN-20261027-05-report"}, {"name": "claude/T-062-x"}, {"name": "claude/T-099-other"}],
-  "contents/docs/runs/RUN-20261027-05.md?ref=claude/RUN-20261027-05-report": "---\nid: RUN-20261027-05\nstatus: $1\nstarted_at: ${5:-2026-10-27T09:00:00Z}\n---\n\n## 1. Danh sách chạy\n\n| 1 | T-062 | demo |\n",
+  "contents/docs/runs/RUN-20261027-05.md?ref=claude/RUN-20261027-05-report": "---\nid: RUN-20261027-05\nstatus: $1\nstarted_at: ${5:-2026-10-27T09:00:00Z}\n${WD_FIELDS:-}---\n\n## 1. Danh sách chạy\n\n| 1 | T-062 | demo |\n",
   "commits/claude/RUN-20261027-05-report": {"commit": {"committer": {"date": "2026-10-27T09:05:00Z"}}},
   "commits/claude/T-062-x": {"commit": {"committer": {"date": "$last"}}},
   "commits/claude/T-099-other": {"commit": {"committer": {"date": "2026-10-27T11:59:00Z"}}},
@@ -3298,6 +3298,31 @@ expect "run-watchdog: the issue body has the whole prompt of staging-and-runs 2.
   "$(grep -c '^Danh sách chạy: docs/runs/RUN-20261027-05.md. Danh sách không có trạng thái approved' "$work/wd.out")"
 expect "run-watchdog: the prompt names this run's report branch" 1 "$(grep -c 'git worktree add ../report claude/RUN-20261027-05-report' "$work/wd.out")"
 expect "run-watchdog: the body warns that a routine session is resumed by resume-run" 1 "$(grep -c 'không mở thêm phiên tay' "$work/wd.out")"
+# resume-check.py keeps a reactivation 90 minutes from the last one and runs hourly, so the next one may take about
+# 2 hours: the body must not promise a resume right after 90 quiet minutes.
+expect "run-watchdog: the routine text says the next reactivation may take about 2 hours" 1 \
+  "$(grep -c 'chậm tới khoảng 2 giờ' "$work/wd.out" || true)"
+expect "run-watchdog: ... and no longer promises a resume right after 90 minutes" 0 \
+  "$(grep -c 'tự tiếp tục sau 90 phút không có commit' "$work/wd.out" || true)"
+# A list opened on a developer machine (opened_as, else open_with, as resume-check.py reads them) is not continued by
+# resume-run.yml, and the claude --cloud prompt would make the reopened session write opened_as: cloud, which
+# resume-run.yml continues: a second session on the list while the machine may still work on it.
+wd_local_line='Bạn đang chạy một phiên tự chạy của repo này trên máy của dev (phiên local)'
+WD_FIELDS='opened_as: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: a quiet local session opens an issue too" "POST issues" "$(wd_writes)"
+expect "run-watchdog: ... whose prompt is the local reopening prompt" 1 "$(grep -c "^$wd_local_line" "$work/wd.out" || true)"
+expect "run-watchdog: ... which is a resume and writes opened_as: local" "1 1" \
+  "$(grep -c 'Đây là phiên tiếp tục: nhánh báo cáo đã có' "$work/wd.out" || true) $(grep -c 'Ghi opened_as: local' "$work/wd.out" || true)"
+expect "run-watchdog: ... never the claude --cloud prompt" 0 "$(grep -c 'mở bằng claude --cloud' "$work/wd.out" || true)"
+expect "run-watchdog: ... and does not tell to wait for resume-run" 0 "$(grep -c 'không mở thêm phiên tay' "$work/wd.out" || true)"
+WD_FIELDS='open_with: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: without opened_as, open_with: local gives the local prompt" 1 \
+  "$(grep -c "^$wd_local_line" "$work/wd.out" || true)"
+WD_FIELDS='opened_as: routine\nopen_with: local\n' watchdog running 70 > /dev/null
+expect "run-watchdog: opened_as wins over open_with" "0 1" \
+  "$(grep -c "^$wd_local_line" "$work/wd.out" || true) $(grep -c 'không mở thêm phiên tay' "$work/wd.out" || true)"
+expect "run-watchdog: staging-and-runs 2.7 has the local reopening prompt the issue carries" 1 \
+  "$(grep -c "^$wd_local_line" docs/ops/staging-and-runs.md || true)"
 expect "run-watchdog: the quiet time counts the latest commit of any branch of the run" 1 \
   "$(grep -c 'không có commit nào trong 70 phút' "$work/wd.out")"
 watchdog running 59 > /dev/null
