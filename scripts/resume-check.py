@@ -213,7 +213,7 @@ def recent_fire(run_file, started, now):
 
 
 def main():
-    now =moment(os.environ["RESUME_NOW"]) if os.environ.get("RESUME_NOW") else datetime.now(timezone.utc)
+    now = moment(os.environ["RESUME_NOW"]) if os.environ.get("RESUME_NOW") else datetime.now(timezone.utc)
     branches = [b["name"] for b in api_all("branches?per_page=100")]
     for branch in sorted(branches):
         match = REPORT_BRANCH.match(branch)

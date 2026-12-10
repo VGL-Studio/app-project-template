@@ -152,10 +152,32 @@ Không cần thiết lập thêm: workflow dùng các bí mật staging ở mụ
 
 ### 2.6. Tiếp tục phiên sau khi hết hạn mức (`resume-run.yml`)
 
-Không cần thiết lập thêm: workflow dùng hai bí mật `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` của mục 2.2. Mỗi giờ (phút 23), `scripts/resume-check.py` tìm phiên đang `running` mà 90 phút không có commit; có thì kích hoạt lại routine với cùng danh sách chạy, giờ sau thử lại nếu hạn mức chưa được làm mới. Cách phiên tiếp tục: `docs/auto-run.md`, mục 4.
+Không cần thiết lập thêm: workflow dùng hai bí mật `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` của mục 2.2. Mỗi giờ (phút 23), `scripts/resume-check.py` tìm phiên đang `running` mà 90 phút không có commit; có thì kích hoạt lại routine với cùng danh sách chạy, lần chạy sau thử lại nếu hạn mức chưa được làm mới. Cách phiên tiếp tục: `docs/auto-run.md`, mục 4.
 
 - Phần tóm tắt của mỗi lần chạy workflow ghi lý do: không có phiên nào, phiên còn sống, hay đã kích hoạt lại.
+- Không tiếp tục danh sách mở `local` (`opened_as: local`, chưa có `opened_as` thì `open_with: local`): máy của dev có thể vẫn đang làm danh sách đó (`docs/auto-run.md`, mục 4, Phiên `local`).
+- Không kích hoạt lại trong 90 phút sau một lần `start-run` (job `fire <danh sách>`, bước "Kích hoạt routine") hay `resume-run` (bước "Kích hoạt lại routine") đã kích hoạt routine cho danh sách đó, kể cả khi lời gọi API trả lỗi hay job đỏ sau đó, vì phiên mới có thể còn đang dựng môi trường. Nhờ vậy nhiều nguồn gọi (lịch, cron ngoài, lần chạy tay) không mở hai phiên. Với lịch mỗi giờ, hai lần kích hoạt liền nhau cách khoảng 2 giờ.
 - Mỗi lần kích hoạt lại tính vào giới hạn 30 lần mỗi giờ của routine; một lần mỗi giờ là đủ xa giới hạn.
+- Lịch của GitHub không bảo đảm: lần chạy theo lịch có thể trễ nhiều giờ, cả `run-watchdog`. Bù bằng cron ngoài trên máy runner tự host (ADR-0042, `docs/ops/self-hosted-runner.md`), chạy ở phút khác phút 23 và chỉ gọi khi workflow đang bật (workflow đã tắt không nhận lần chạy tay, và cron không được bật lại lịch đã tự tắt). Ví dụ một dòng `crontab -e`, thay `<owner>/<repo>`, ghi đường dẫn đầy đủ tới `gh` khi `PATH` của cron không có nó:
+
+  ```sh
+  53 * * * * gh api repos/<owner>/<repo>/actions/workflows/resume-run.yml --jq .state | grep -qx active && gh api -X POST repos/<owner>/<repo>/actions/workflows/resume-run.yml/dispatches -f ref=main
+  ```
+
+  `gh` của máy runner đăng nhập (`gh auth login`) bằng tài khoản có quyền chạy workflow của repo, không dùng token đăng ký runner. Mỗi lần gọi tốn khoảng 2 phút Actions (mục 2.8). Kiểm các lần chạy gần nhất, cột thứ hai là `schedule` hay `workflow_dispatch`:
+
+  ```sh
+  gh api "repos/<owner>/<repo>/actions/workflows/resume-run.yml/runs?per_page=5" --jq '.workflow_runs[] | [.created_at, .event, .conclusion] | @tsv'
+  ```
+
+- Tài khoản Claude của routine hết hạn mức mà cần chạy tiếp ngay: `resume-run` chỉ kích hoạt lại routine của chính tài khoản đó, nên phiên mới cũng không làm được gì. Chuyển sang routine của tài khoản khác:
+  1. Ở tài khoản kia, dựng môi trường và routine giống hệt mục 2.1 (cùng Network access, biến môi trường, setup script bản mới nhất, prompt, model, không connector), tạo trigger **API** và mã.
+  2. Đổi hai bí mật `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` (mục 2.2) sang routine mới.
+  3. Dừng phiên cũ trên https://claude.ai/code của tài khoản cũ, để nó không chạy tiếp song song khi hạn mức được làm mới.
+  4. Bấm **Actions > start-run > Run workflow** với danh sách đó và **force** (`force` bỏ qua chặn 90 phút, mở lại phiên của chính danh sách có nhánh báo cáo `running`; mục 2.3). Cũng được: bấm **resume-run** khi lần kích hoạt gần nhất đã quá 90 phút và danh sách bắt đầu chưa quá 24 giờ (`started_at`); không thì `resume-check.py` từ chối.
+  5. Phiên mới làm lại kiểm tra đầu phiên (`docs/auto-run.md`, mục 4), kể cả `scripts/push-probe.sh` khi danh sách có plan sửa `.github/workflows/`: quyền đẩy thay đổi workflow theo tài khoản (`docs/ops/session-capabilities.md`).
+
+  ADR-0049 ý 2 đặt phiên tự chạy dưới tài khoản Claude của người phụ trách: dùng routine của tài khoản khác cần người phụ trách đồng ý. Xong việc thì đổi hai bí mật về routine cũ, hay giữ nếu người phụ trách quyết chuyển hẳn (cùng ý đó: chỉ cần routine mới và đổi mã kích hoạt, không sửa repo). Ô `force` ở bước 4 theo ADR-0049 ý 7.
 - Dừng hẳn một phiên đang chờ: sửa trạng thái danh sách chạy trên nhánh báo cáo sang `finished`. Không tắt workflow để dừng phiên: lần duyệt danh sách hay `start-run` sau sẽ bật lại nó.
 - Lịch tự tắt khi không có phiên (mục 2.8). Muốn chạy tay khi workflow đang tắt thì bật trước (`scripts/schedule-idle.py --enable`, hoặc **Actions > resume-run > Enable workflow**), rồi mới **Run workflow**: workflow đã tắt không nhận lần chạy tay.
 
@@ -223,6 +245,8 @@ Cách làm (`scripts/schedule-idle.py`):
 - Xem trạng thái: `gh workflow list --all` (`active` hay `disabled_manually`). Muốn chạy tay một workflow đang tắt thì bật trước rồi mới **Run workflow**.
 - Chỉ danh sách có ngày trong tên trong 14 ngày qua mới được xét là danh sách chờ. Danh sách soạn từ lâu rồi mới duyệt thì lịch không tự bật: kiểm `gh workflow list --all` sau khi merge (mục 2.3).
 - Danh sách bị bỏ quên ở `running` giữ hai lịch bật: `run-watchdog` báo bằng issue `session-stalled`; sửa danh sách sang `finished`.
+
+Lịch của GitHub không bảo đảm: lần chạy theo lịch có thể trễ nhiều giờ hay bị bỏ, nên cột Lịch là nhịp tối đa, không phải nhịp thật. Cron ngoài gọi `resume-run` (mục 2.6) chỉ chạy khi workflow đang bật, mỗi lần gọi tốn thêm khoảng 2 phút Actions (job `resume` và job `idle`), tức khoảng 48 phút mỗi ngày có phiên với một lần gọi mỗi giờ.
 
 `env-canary.yml` rẻ và chặn phiên khi môi trường hỏng, nên giữ; tắt nó thì bật lại và chạy tay một lần (**Run workflow**) vào ngày trước phiên.
 
