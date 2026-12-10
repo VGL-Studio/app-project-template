@@ -5096,8 +5096,8 @@ expect "local-setup.sh --check suggests nothing with 32 GB or a size it cannot r
   "$(LS_MEM=34359738368 ls_run "$ls_dir/home-mac" --check) $(grep -c '^GỢI Ý:' "$ls_dir/out" || true) $(LS_MEM=abc ls_run "$ls_dir/home-mac" --check) $(grep -c '^GỢI Ý:' "$ls_dir/out" || true)"
 printf 'MemTotal:       16303044 kB\nMemFree:          100000 kB\n' > "$ls_dir/meminfo"
 LS_OS=Linux LS_MEMINFO="$ls_dir/meminfo" ls_run "$ls_dir/home-mac" --check > /dev/null
-expect "local-setup.sh --check reads the memory of a Linux machine from /proc/meminfo" 1 \
-  "$(grep -c '^GỢI Ý: máy có 15 GB RAM, dưới 24 GB' "$ls_dir/out" || true)"
+expect "local-setup.sh --check reads the memory of a Linux machine from /proc/meminfo, rounded to the nearest GB" 1 \
+  "$(grep -c '^GỢI Ý: máy có 16 GB RAM, dưới 24 GB' "$ls_dir/out" || true)"
 # macOS ships bash 3.2 and BSD sed: --check says so even when the JDK and the SDK are in place.
 expect "local-setup.sh --check fails with bash 3.2 first on PATH" 1 \
   "$(LS_SHELL_BIN="$ls_dir/shell-bash3" ls_run "$ls_dir/home-mac" --check)"

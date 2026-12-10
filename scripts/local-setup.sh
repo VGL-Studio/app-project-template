@@ -175,7 +175,8 @@ shell_tools_check() {
 # Below this much memory, the tests of every module take hours and time out on the machine (Gradle -Xmx4g, the Kotlin
 # daemon and the test JVMs swap) while CI passes: a local session there checks with CI (docs/auto-run.md, section 2).
 CI_CHECK_BELOW_GB=24
-# Prints the whole GB of memory, nothing when unknown.
+# Prints the memory rounded to the nearest GB (a 16 GB Linux machine reports a little under 16 GiB in MemTotal),
+# nothing when unknown.
 mem_gb() {
   local bytes="${LOCAL_SETUP_MEM_BYTES:-}" kb=""
   if [ -z "$bytes" ]; then
@@ -186,7 +187,7 @@ mem_gb() {
       if [[ "$kb" =~ ^[0-9]+$ ]]; then bytes=$((kb * 1024)); fi
     fi
   fi
-  if [[ "$bytes" =~ ^[0-9]+$ ]]; then echo $((bytes / 1073741824)); fi
+  if [[ "$bytes" =~ ^[0-9]+$ ]]; then echo $(((bytes + 536870912) / 1073741824)); fi
 }
 
 if [ "$mode" = "check" ]; then
