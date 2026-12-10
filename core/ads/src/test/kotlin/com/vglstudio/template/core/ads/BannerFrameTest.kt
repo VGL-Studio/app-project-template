@@ -68,6 +68,29 @@ class BannerFrameTest {
         }
     }
 
+    @Test
+    fun slotHeight_keepSpaceWhenEmpty_table() {
+        val rows = listOf(
+            // From-app #607: a slot that keeps its space keeps the frame height after a failure before its first ad.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 250,
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = false) to 250,
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = true) to 250,
+            HeightRow(BannerFrame.KEPT_EMPTY, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 250,
+            // Switched off remotely, no unit, or consent withdrawn before any ad: no frame, no space.
+            HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 0,
+            HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = false) to 0,
+            HeightRow(BannerFrame.NONE, BannerSizeKind.ANCHORED, failedBeforeAd = true) to 0,
+        )
+
+        rows.forEach { (row, expected) ->
+            assertEquals(
+                "$row",
+                expected,
+                bannerSlotHeightDp(row.frame, row.kind, 250, row.failedBeforeAd, keepSpaceWhenEmpty = true),
+            )
+        }
+    }
+
     private data class HeightRow(
         val frame: BannerFrame,
         val kind: BannerSizeKind,
