@@ -34,8 +34,9 @@ internal fun bannerFrame(gateOpen: Boolean, enabled: Boolean, unitId: String?, h
  * the first ad too, so the screen does not jump. A frame whose loads failed before it had any ad ([failedBeforeAd])
  * takes no space until an ad loads when it is an MREC (B-08, KB-29) or the banner of a bottom bar ([inBottomBar], D-04:
  * an empty frame would cover the end of the content); other fixed and collapsible banners keep theirs. With
- * [keepSpaceWhenEmpty] (from-app #607: the feature asks for it, like [NativeAdSlot]) an active frame keeps its height
- * after such a failure too; without a frame (placement off, no unit, consent withdrawn before any ad) it takes none.
+ * [keepSpaceWhenEmpty] (from-app #607: the feature asks for it, like [NativeAdSlot]) an active MREC frame keeps its
+ * height after such a failure too; the banner of a bottom bar never does, whatever the parameter. Without a frame
+ * (placement off, no unit, consent withdrawn before any ad) it takes none.
  */
 internal fun bannerSlotHeightDp(
     frame: BannerFrame,
@@ -48,8 +49,8 @@ internal fun bannerSlotHeightDp(
     BannerFrame.NONE -> 0
     BannerFrame.KEPT_EMPTY -> frameHeightDp
     BannerFrame.ACTIVE -> {
-        val shrinks = failedBeforeAd && !keepSpaceWhenEmpty
-        if (shrinks && (kind == BannerSizeKind.MEDIUM_RECTANGLE || inBottomBar)) 0 else frameHeightDp
+        val mrecShrinks = kind == BannerSizeKind.MEDIUM_RECTANGLE && !keepSpaceWhenEmpty
+        if (failedBeforeAd && (inBottomBar || mrecShrinks)) 0 else frameHeightDp
     }
 }
 
