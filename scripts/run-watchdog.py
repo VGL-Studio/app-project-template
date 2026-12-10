@@ -17,7 +17,8 @@ issue "session-stalled: RUN-..." whose body has the prompt to paste (docs/ops/st
 is refreshed on later runs. A list opened on a developer machine (opened_as: local, else open_with: local, as
 scripts/resume-check.py reads it) gets the local reopening prompt of that section instead of the claude --cloud one.
 When a job of the repository has waited for a self-hosted runner for WATCHDOG_RUNNER_QUEUE_MINUTES (75, the wait of
-scripts/wait-run.sh code 7) with nothing of its run going, the body names it first: a person fixes the runner before pasting the prompt (ADR-0042). Those jobs are read only when an
+scripts/wait-run.sh code 7) with nothing of its run going, the body names it first: a person fixes the runner
+before pasting the prompt (ADR-0042). Those jobs are read only when an
 issue is about to be opened or updated. The issue is closed when the run has a new commit or is no longer
 "running". A run file left "running" on an old report branch keeps its issue open until a person sets it to
 "finished".
@@ -269,7 +270,7 @@ def body_for(run_id, run_file, latest, quiet, note, waits=(), local=False):
                          "không còn job nào của lần chạy đó đang chạy.")
         check = (f"máy runner tự host của repo trước ({RUNNER_DOC})" if RUNNER_DOC else
                  "máy runner hay biến `HEAVY_RUNNER` trước (docs/ops/self-hosted-runner.md, mục 8)")
-        after = ("phiên `local` thì mở lại trên máy và dán đoạn dưới." if local else
+        after = ("mở lại phiên `local` trên máy và dán đoạn dưới." if local else
                  "phiên routine được `resume-run.yml` tự tiếp tục; phiên `claude --cloud` thì dán đoạn dưới.")
         lines += [
             "",
@@ -291,7 +292,8 @@ def body_for(run_id, run_file, latest, quiet, note, waits=(), local=False):
             "Người làm: xem phiên còn chạy không (claude.ai/code hoặc terminal đã mở `claude --cloud`). "
             "Phiên mở bằng routine (`start-run.yml`) thì `resume-run.yml` tự kích hoạt lại khi các nhánh của phiên "
             "90 phút không có commit, nhưng không trong 90 phút sau lần kích hoạt trước, và lịch chạy mỗi giờ: "
-            "lần kế tiếp có thể chậm tới khoảng 2 giờ, lâu hơn khi lịch của GitHub trễ (docs/ops/staging-and-runs.md, "
+            "lần kế tiếp có thể chậm tới khoảng 2 giờ sau lần kích hoạt trước, và lần đầu tới khoảng 2 giờ 30 phút "
+            "sau commit cuối; lâu hơn khi lịch của GitHub trễ (docs/ops/staging-and-runs.md, "
             "mục 2.6); không mở thêm phiên tay, kẻo hai phiên cùng chạy. Phiên `claude --cloud` đã dừng thì mở lại "
             "bằng `claude --cloud` và dán đoạn dưới (docs/ops/staging-and-runs.md, mục 2.7, Khi phiên bị ngắt); "
             "phiên mới đẩy nhánh báo cáo ngay ở bước đầu (giờ tiếp tục), nên `resume-run.yml` không kích hoạt thêm.")
