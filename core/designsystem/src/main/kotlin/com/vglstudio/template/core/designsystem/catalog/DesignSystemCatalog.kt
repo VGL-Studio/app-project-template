@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -104,11 +105,16 @@ fun BrandCatalog(modifier: Modifier = Modifier) {
 
 private const val CATALOG_PROGRESS = 0.68f
 
+/** Test tag of the column that holds the title and the rows of a catalog page. */
+internal const val CATALOG_CONTENT_TAG = "catalog_content"
+
 @Composable
-private fun CatalogPage(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun CatalogPage(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier
+                .testTag(CATALOG_CONTENT_TAG)
+                .padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Text(text = title, style = MaterialTheme.typography.titleLarge)
