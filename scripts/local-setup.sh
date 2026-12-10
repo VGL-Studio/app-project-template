@@ -19,13 +19,15 @@
 #                              <repo> being the name of the origin remote, else of the repo directory)
 #            --sdk             absolute Android SDK dir (default ~/android-sdk, like scripts/cloud-setup.sh)
 #            --check           only report what is installed, no network; exit 1 when something is missing
-#                              (also checks that the first bash on PATH is bash 4 or later and the first sed is GNU sed)
+#                              (also checks that the first bash on PATH is bash 4 or later and the first sed is GNU sed;
+#                              below CI_CHECK_BELOW_GB of memory it suggests the CI check mode, without failing)
 #            --print-versions  print the versions this script installs and the install dirs, then exit
 # Then:    source <prefix>/env.sh && scripts/check.sh
 # Exit:    0 ready, 1 failed, bash 4 or GNU sed missing from PATH, or (with --check) something missing,
 #          2 wrong arguments.
 # Test seams (scripts/tests/run.sh): CURL, LOCAL_SETUP_CLOUD_SETUP, LOCAL_SETUP_OS, LOCAL_SETUP_ARCH,
-#          LOCAL_SETUP_ADOPTIUM_API, LOCAL_SETUP_GOOGLE_REPO, LOCAL_SETUP_TOOLS (tools that must be on PATH);
+#          LOCAL_SETUP_ADOPTIUM_API, LOCAL_SETUP_GOOGLE_REPO, LOCAL_SETUP_TOOLS (tools that must be on PATH),
+#          LOCAL_SETUP_MEM_BYTES (memory size), LOCAL_SETUP_MEMINFO (the /proc/meminfo read on Linux);
 #          the bash and sed checks read PATH, so the tests put fake ones first.
 # Messages are in Vietnamese for the team; comments are in English.
 set -euo pipefail
@@ -170,7 +172,29 @@ shell_tools_check() {
   return "$status"
 }
 
+# Below this much memory, the tests of every module take hours and time out on the machine (Gradle -Xmx4g, the Kotlin
+# daemon and the test JVMs swap) while CI passes: a local session there checks with CI (docs/auto-run.md, section 2).
+CI_CHECK_BELOW_GB=24
+# Prints the whole GB of memory, nothing when unknown.
+mem_gb() {
+  local bytes="${LOCAL_SETUP_MEM_BYTES:-}" kb=""
+  if [ -z "$bytes" ]; then
+    if [ "$os" = "mac" ]; then
+      bytes="$(sysctl -n hw.memsize 2> /dev/null || true)"
+    else
+      kb="$(awk '/^MemTotal:/ { print $2; exit }' "${LOCAL_SETUP_MEMINFO:-/proc/meminfo}" 2> /dev/null || true)"
+      if [[ "$kb" =~ ^[0-9]+$ ]]; then bytes=$((kb * 1024)); fi
+    fi
+  fi
+  if [[ "$bytes" =~ ^[0-9]+$ ]]; then echo $((bytes / 1073741824)); fi
+}
+
 if [ "$mode" = "check" ]; then
+  gb="$(mem_gb)"
+  if [ -n "$gb" ] && [ "$gb" -lt "$CI_CHECK_BELOW_GB" ]; then
+    echo "GỢI Ý: máy có ${gb} GB RAM, dưới ${CI_CHECK_BELOW_GB} GB: test mọi module trên máy này có thể chạy hàng giờ." \
+      "Phiên local trên máy này dùng chế độ kiểm bằng CI (docs/auto-run.md, mục 2)."
+  fi
   missing=0
   shell_missing=0
   shell_tools_check || shell_missing=1
