@@ -75,6 +75,11 @@ class RewardedActionTest {
 
     private val enabled = MutableSharedFlow<Boolean>(replay = 1)
     private var granted = 0
+
+    /** Every call of `onGranted` ("granted") and `onGrantedResult` ("result:<adWatched>"), in order (issue #608). */
+    private val grantCalls = mutableListOf<String>()
+    private val results get() = grantCalls.filter { it.startsWith("result:") }.map { it == "result:true" }
+    private val onGrantedResult: (Boolean) -> Unit = { grantCalls += "result:$it" }
     private var startCalls = 0
     private val handlers = mutableListOf<(RewardedOutcome) -> Unit>()
     private val events = mutableListOf<String>()
@@ -98,8 +103,12 @@ class RewardedActionTest {
                     handlers += onOutcome
                 },
                 onDialogEvent = { events += it },
-                onGranted = { granted++ },
+                onGranted = {
+                    granted++
+                    grantCalls += "granted"
+                },
                 notify = { notified += it },
+                onGrantedResult = onGrantedResult,
             )
             action = current
             RewardedAdDialog(current, title = TITLE) {
@@ -812,6 +821,208 @@ class RewardedActionTest {
         assertEquals(1, granted)
     }
 
+    // Issue #608: onGrantedResult tells whether the action was granted by watching the ad (true) or let through
+    // without one (false). It runs once per grant, right before onGranted.
+
+    @Test
+    fun grantedResult_rewardAfterAdOnScreen_isAdWatched_beforeOnGranted() {
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+        emit(RewardedOutcome.OnScreen)
+        assertTrue(grantCalls.isEmpty())
+
+        emit(RewardedOutcome.Granted)
+
+        assertEquals(listOf("result:true", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_noAdGrantedByPolicy_isNotAdWatched() {
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+
+        emit(RewardedOutcome.NoAd(network = false, granted = true))
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_noAdNetworkButGranted_isNotAdWatched() {
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+
+        emit(RewardedOutcome.NoAd(network = true, granted = true))
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_noAdBlocked_runsNothing() {
+        // Control of the tests above: a blocked outcome calls neither callback.
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+
+        emit(RewardedOutcome.NoAd(network = false, granted = false))
+        emit(RewardedOutcome.NoAd(network = true, granted = false))
+
+        assertTrue(grantCalls.isEmpty())
+    }
+
+    @Test
+    fun grantedResult_switchOff_isNotAdWatched() {
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(false)
+
+        start()
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+        assertEquals(0, cards())
+    }
+
+    @Test
+    fun grantedResult_grantedWithoutAdOnScreen_isNotAdWatched() {
+        // The rewarded turns give Granted with no ad when the switch or the consent gate closes between the dialog
+        // opening and "Watch ad" (switched off, consent gate closed): no OnScreen came first, so no ad was watched.
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+
+        emit(RewardedOutcome.Granted)
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_adOnScreenInEarlierOpening_doesNotCarryOver() {
+        // First opening: the ad covers the screen, then closes before the reward (R-04): nothing runs.
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+        emit(RewardedOutcome.OnScreen)
+        assertTrue(grantCalls.isEmpty())
+
+        // Next opening: granted without an ad on screen in this opening.
+        start()
+        tapWatch()
+        emit(RewardedOutcome.Granted)
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_eachGrantCallsBothOnce() {
+        composeRule.setContent { Subject() }
+        enabled.tryEmit(true)
+        start()
+        tapWatch()
+        tapWatch()
+        composeRule.runOnIdle { handlers[0](RewardedOutcome.NoAd(network = false, granted = true)) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { handlers[1](RewardedOutcome.NoAd(network = false, granted = true)) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+
+        // The next opening, watched: one more pair, the second grant of the same opening ignored.
+        start()
+        tapWatch()
+        emit(RewardedOutcome.OnScreen)
+        emit(RewardedOutcome.Granted)
+        emit(RewardedOutcome.Granted)
+
+        assertEquals(listOf("result:false", "granted", "result:true", "granted"), grantCalls)
+        assertEquals(2, granted)
+    }
+
+    @Test
+    fun grantedResult_noController_isNotAdWatched() {
+        composeRule.setContent {
+            AdsTestTheme {
+                val current = rememberRewardedAction(
+                    AdPlacement.GALLERY_RW_ACTION,
+                    onGranted = { grantCalls += "granted" },
+                    onGrantedResult = onGrantedResult,
+                )
+                action = current
+                RewardedAdDialog(current, title = TITLE)
+            }
+        }
+
+        start()
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_realController_consentClosed_isNotAdWatched() {
+        val controller = realController()
+        setRealContent(controller)
+
+        start()
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_realController_allowWithoutAd_isNotAdWatched() {
+        val controller = realController()
+        composeRule.runOnUiThread { controller.openConsentGateForTest() }
+        setRealContent(controller, override = RewardedNoAdPolicy.Allow)
+        start()
+
+        tapWatch()
+
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun grantedResult_realController_adFreeWhileDialogOpen_isNotAdWatched() {
+        // The turns grant with "switched off" (Granted with no ad): not counted as watched.
+        val adFree = MutableStateFlow(false)
+        val controller = realController(adFree = adFreeStatus(adFree))
+        startController(controller)
+        composeRule.runOnUiThread { controller.openConsentGateForTest() }
+        setRealContent(controller)
+        start()
+        assertEquals(1, cards())
+
+        composeRule.runOnIdle { adFree.value = true }
+        composeRule.waitForIdle()
+        tapWatch()
+
+        assertEquals(1, adsLines { it == "Rewarded gallery_rw_action granted: switched off" })
+        assertEquals(listOf("result:false", "granted"), grantCalls)
+    }
+
+    @Test
+    fun existingCallers_positionalArguments_unchanged() {
+        // The API of before issue #608 still compiles as written by apps: positional arguments, no result callback.
+        composeRule.setContent {
+            AdsTestTheme {
+                val current = rememberRewardedAction(
+                    AdPlacement.GALLERY_RW_ACTION,
+                    { granted++ },
+                    RewardedNoAdPolicy.Allow,
+                )
+                action = current
+                RewardedAdDialog(current, title = TITLE)
+            }
+        }
+
+        start()
+
+        assertEquals(1, granted)
+    }
+
     /** Two taps on "Watch ad" in the same frame, before the first has an outcome. */
     private fun doubleWatch() {
         composeRule.runOnUiThread {
@@ -926,8 +1137,12 @@ class RewardedActionTest {
                 AdsTestTheme {
                     val current = rememberRewardedAction(
                         AdPlacement.GALLERY_RW_ACTION,
-                        onGranted = { granted++ },
+                        onGranted = {
+                            granted++
+                            grantCalls += "granted"
+                        },
                         noAdPolicyOverride = override,
+                        onGrantedResult = onGrantedResult,
                     )
                     action = current
                     RewardedAdDialog(current, title = TITLE)
