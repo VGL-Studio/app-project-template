@@ -167,7 +167,8 @@ def depends_closure(ticket, depends):
 
 def skip_counts(in_list, depends):
     """Info lines and warnings of rule 13: the tasks skipped if each task of the list stops."""
-    dependents = {t: [u for u in in_list if t in depends_closure(u, depends)] for t in in_list}
+    # In a dependency cycle a task reaches itself through the others; it is not one of its own skipped tasks.
+    dependents = {t: [u for u in in_list if u != t and t in depends_closure(u, depends)] for t in in_list}
     info, warnings = [], []
     for position, ticket in enumerate(in_list):
         skipped = dependents[ticket]
