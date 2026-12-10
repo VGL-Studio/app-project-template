@@ -6012,6 +6012,14 @@ radius_rows T-001 T-002 T-003 T-004 T-005 T-006 T-007 T-008
 write_run_plan T-001 feature/demo/R001.kt '| KB-1 | Unit | `r001Test` |' Tạo '' '' done
 expect "run-check: the counts are printed even when the list has errors, as in a session that already ran tasks" "stop 1" \
   "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 6 task' "$work/run-check.out" || true)"
+radius_plans T-001 T-002
+write_ticket T-001 'T-002'
+write_ticket T-002 'T-001'
+radius_rows T-001 T-002
+run_check > /dev/null
+expect "run-check: in a dependency cycle each task counts the other once, never itself" "1 1" \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 1 task (T-002)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-001)$' "$work/run-check.out" || true)"
 rm -f "$rr"/docs/features/demo/tickets/T-00[3-8]-x.md "$rr"/docs/features/demo/plans/T-00[3-8]-x.md
 write_ticket T-001 ''
 write_ticket T-002 ''
