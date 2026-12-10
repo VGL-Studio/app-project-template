@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,11 +109,16 @@ private const val CATALOG_PROGRESS = 0.68f
 /** Test tag of the column that holds the title and the rows of a catalog page. */
 internal const val CATALOG_CONTENT_TAG = "catalog_content"
 
+/**
+ * The content is measured without a height limit, so a page taller than the frame overflows past its bottom edge
+ * instead of squeezing its last rows, and a test that checks the page fits the frame sees it.
+ */
 @Composable
 internal fun CatalogPage(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
                 .testTag(CATALOG_CONTENT_TAG)
                 .padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
