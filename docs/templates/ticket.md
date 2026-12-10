@@ -46,5 +46,5 @@ created: YYYY-MM-DD
 Cỡ task. Plan dựa vào cỡ để ghi token_estimate; số token thật theo cỡ ở docs/metrics/token-usage.csv (docs/ops/token-usage.md):
 S: thay đổi nhỏ trong một module, lặp lại mẫu có sẵn.
 M: một màn hình hoặc một luồng xử lý mới trong một module.
-L: nhiều màn hình hoặc nhiều phần. Ticket cỡ L nên cân nhắc tách nhỏ, vì phải chạy xong trong một lượt của phiên tự chạy.
+L: nhiều màn hình hoặc nhiều phần. Ticket cỡ L nên cân nhắc tách nhỏ, vì phải chạy xong trong một lượt của phiên tự chạy; có cả logic và giao diện, hay lúc tách đã ước sẽ cần khoảng 80 hàm @Test trở lên (ngưỡng ước đoán từ quan sát, gắn với giới hạn ngữ cảnh 200k của agent con), thì tách hai ticket logic và giao diện (docs/CLAUDE.md, mục Khi tách spec thành ticket).
 -->

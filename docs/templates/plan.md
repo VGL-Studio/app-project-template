@@ -75,7 +75,7 @@ Ghi "Không có" nếu không có.
 -->
 
 - **Điểm chưa chắc:** <phần nào của mục 3.1 có thể không chạy>
-- **Điều kiện chuyển:** <dấu hiệu cụ thể, ví dụ test viết trước vẫn thất bại vì cùng một lỗi sau 2 lần sửa, hay một lỗi biết trước như hết thời gian chờ>
+- **Điều kiện chuyển:** <dấu hiệu cụ thể, ví dụ test viết trước vẫn thất bại vì cùng một lỗi sau 2 lần sửa, hay một lỗi biết trước như hết thời gian chờ; test của điều kiện đo đúng tiêu chí có rủi ro (màu, vị trí trên ảnh vẽ ra), không chỉ cây ngữ nghĩa, vì phiên chỉ chuyển khi gặp đúng điều kiện này>
 - **Cách làm thay:** <hướng kỹ thuật thay thế; tiêu chí chấp nhận và test ở mục 4 giữ nguyên>
 
 ### 3.5. Hành vi đã có bị đổi
@@ -99,6 +99,8 @@ Ghi "Không có" kèm một câu lý do nếu plan không đổi hành vi nào m
 Test được viết TRƯỚC code và phải thất bại đúng lý do trước khi viết code (xem auto-run.md).
 Mỗi dòng dưới đây phải đủ cụ thể để viết được test ngay từ plan.
 Plan sửa lỗi: ghi số đo thật trên code hiện tại (chạy test tạm, không commit) và lý do thất bại đã thấy, không đoán.
+Số đo suy từ thiết kế hay công thức: ghi nguồn cạnh số (tệp trong design/context/, hay công thức và đầu vào), thử trên code thật bằng test tạm, ghi lệnh đo và kết quả ở mục 4.1 (docs/CLAUDE.md, mục Khi viết plan).
+Cỡ cửa sổ hộp thoại: đọc thuộc tính cửa sổ, không đo bề rộng nội dung trên Robolectric (CLAUDE.md, bước 10).
 Khung test tái hiện được lỗi gốc: cùng chiều rộng, chiều cao như nơi phát hiện.
 Test kiểm giá trị mặc định thường qua trên khung rỗng: ghi sẵn bước đối chứng (ghi rồi đọc lại, dữ liệu đúng cạnh dữ liệu sai).
 Đột biến đối chứng (đổi tạm code để thấy test đỏ): ghi tệp, chữ cũ nguyên văn và chữ mới, không ghi lệnh shell sửa tệp tại chỗ; phiên đổi bằng công cụ sửa tệp, chạy `git diff --stat -- <tệp>`, rồi trả về bằng `git checkout -- <tệp>` (docs/CLAUDE.md, mục Khi viết plan).
