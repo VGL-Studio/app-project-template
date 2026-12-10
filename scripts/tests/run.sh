@@ -7401,6 +7401,21 @@ expect "device-scenario: enabled= takes only true" "1 1" \
 ds_script alternatives.txt 'wait id=missing_tag | id=gallery_grid 2'
 expect "device-scenario: alternatives separated by | match any of them" "0 1" \
   "$(ds_run "grid.xml" "$ds_files/alternatives.txt") $(ds_count 'result=đạt')"
+# The ad SDK draws the "continue to app" button of the test app open ad in the device language, in text or in
+# content-desc (issue #580): named=ad_continue matches its label in every language of the script's list.
+ds_script ad-continue.txt 'wait id=sample_screen | named=ad_continue 5' 'tap_if named=ad_continue'
+expect "device-scenario: named=ad_continue waits for and taps the Vietnamese button in text" "0 1 1" \
+  "$(ds_run "blank.xml app-open-vi.xml" "$ds_files/ad-continue.txt") $(ds_count 'result=đạt') $(ds_count '^shell input tap 540 2070$' "$ds_calls")"
+expect "device-scenario: named=ad_continue waits for and taps the English button in content-desc" "0 1 1" \
+  "$(ds_run "blank.xml app-open-en-desc.xml" "$ds_files/ad-continue.txt") $(ds_count 'result=đạt') $(ds_count '^shell input tap 540 1550$' "$ds_calls")"
+ds_script ad-continue-other.txt 'tap_if named=ad_continue' 'expect_no named=ad_continue' 'wait named=ad_continue 1'
+expect "device-scenario: named=ad_continue does not match a label outside its list" "0 0 1 1" \
+  "$(ds_run "app-open-other.xml" "$ds_files/ad-continue-other.txt") $(ds_count 'input tap' "$ds_calls") $(ds_count 'step=2 expect_no named=ad_continue ok') $(ds_count 'step=3 wait named=ad_continue 1 FAIL')"
+ds_script ad-continue-bad.txt 'tap_if named=ad_contineu'
+expect "device-scenario: check names an unknown named= selector and the known names" "1 1 1" \
+  "$(code=0; python3 -I scripts/device-scenario.py check "$ds_files/ad-continue-bad.txt" > "$work/ds-check.out" 2>&1 || code=$?; echo "$code") $(grep -c 'named=ad_contineu' "$work/ds-check.out" || true) $(grep -c 'ad_continue[^u]' "$work/ds-check.out" || true)"
+expect "device-scenario: check accepts named=ad_continue among other selectors" 0 \
+  "$(code=0; python3 -I scripts/device-scenario.py check "$ds_files/ad-continue.txt" > "$work/ds-check.out" 2>&1 || code=$?; echo "$code")"
 ds_script count3.txt 'count idp=gallery_card_ in=gallery_grid 3'
 ds_script count4.txt 'count idp=gallery_card_ in=gallery_grid 4'
 expect "device-scenario: count checks the number of matches" "0 1 0 1" \
