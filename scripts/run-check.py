@@ -48,7 +48,9 @@ documents behind it, the mistakes that stopped or slowed earlier sessions:
      errors, so the start of a session sees them); the tasks nothing depends on share one line. A task with at least
      BIG_RADIUS such tasks is marked; one that stands after a task with fewer is a warning, since a stop there should
      show early in the session (docs/CLAUDE.md, Khi lập danh sách chạy). BIG_RADIUS is the only source of the
-     threshold; docs/auto-run.md points here.
+     threshold; docs/auto-run.md points here. A task listed twice counts once, at its first row. A task whose plan
+     is missing still passes on the depends_on of its ticket; a task whose ticket is missing has no known
+     dependencies, so a task that depends on an earlier task only through it is not counted for that earlier task.
 RUN_CHECK_ROOT overrides the repository root (tests). RUN_CHECK_OPEN_WITH overrides `open_with` (a session opened
 another way than the list says). Messages are in Vietnamese for the team.
 """
@@ -167,22 +169,25 @@ def depends_closure(ticket, depends):
 
 def skip_counts(in_list, depends):
     """Info lines and warnings of rule 13: the tasks skipped if each task of the list stops."""
+    # A task listed twice counts once, at its first row.
+    tasks = list(dict.fromkeys(in_list))
+    row_of = {t: in_list.index(t) + 1 for t in tasks}
     # In a dependency cycle a task reaches itself through the others; it is not one of its own skipped tasks.
-    dependents = {t: [u for u in in_list if u != t and t in depends_closure(u, depends)] for t in in_list}
+    dependents = {t: [u for u in tasks if u != t and t in depends_closure(u, depends)] for t in tasks}
     info, warnings = [], []
-    for position, ticket in enumerate(in_list):
+    for ticket in tasks:
         skipped = dependents[ticket]
         if skipped:
             mark = f", từ ngưỡng {BIG_RADIUS}" if len(skipped) >= BIG_RADIUS else ""
-            info.append(f"{ticket} (thứ tự {position + 1}): {len(skipped)} task{mark} ({', '.join(skipped)})")
-    alone = [t for t in in_list if not dependents[t]]
+            info.append(f"{ticket} (thứ tự {row_of[ticket]}): {len(skipped)} task{mark} ({', '.join(skipped)})")
+    alone = [t for t in tasks if not dependents[t]]
     if alone:
         info.append(f"0 task: {', '.join(alone)}")
-    for position, ticket in enumerate(in_list):
+    for index, ticket in enumerate(tasks):
         count = len(dependents[ticket])
         if count < BIG_RADIUS:
             continue
-        before = next((t for t in in_list[:position] if len(dependents[t]) < BIG_RADIUS), None)
+        before = next((t for t in tasks[:index] if len(dependents[t]) < BIG_RADIUS), None)
         if before:
             warnings.append(f"{ticket} dừng thì {count} task bị bỏ qua, mà đứng sau {before} "
                             f"({len(dependents[before])} task); xếp task có từ {BIG_RADIUS} task phụ thuộc lên đầu "
@@ -385,6 +390,11 @@ def check(run_path, batch_files=None):
         plan = DOCS / plan_ref
         if not plan_ref or not plan.is_file():
             errors.append(f"{ticket}: không tìm thấy plan '{plan_ref}'.")
+            # Rule 13 still follows the dependencies of its ticket, so the tasks behind it are counted.
+            ticket_path = ticket_file(ticket)
+            if ticket_path is not None:
+                fields = front_matter(ticket_path.read_text())
+                depends[ticket] = [t for t in ids(fields.get("depends_on")) if t.startswith("T-")]
             continue
         plan_text = plan.read_text()
         plan_fields = front_matter(plan_text)
