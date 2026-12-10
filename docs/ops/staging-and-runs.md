@@ -161,10 +161,10 @@ Không cần thiết lập thêm: workflow dùng hai bí mật `ROUTINE_FIRE_URL
 - Lịch của GitHub không bảo đảm: lần chạy theo lịch có thể trễ nhiều giờ, cả `run-watchdog`. Bù bằng cron ngoài trên máy runner tự host (ADR-0042, `docs/ops/self-hosted-runner.md`), chạy ở phút khác phút 23 và chỉ gọi khi workflow đang bật (workflow đã tắt không nhận lần chạy tay, và cron không được bật lại lịch đã tự tắt). Ví dụ một dòng `crontab -e`, thay `<owner>/<repo>`, ghi đường dẫn đầy đủ tới `gh` khi `PATH` của cron không có nó:
 
   ```sh
-  53 * * * * gh api repos/<owner>/<repo>/actions/workflows/resume-run.yml --jq .state | grep -qx active && gh api -X POST repos/<owner>/<repo>/actions/workflows/resume-run.yml/dispatches -f ref=main
+  53 * * * * export GH_TOKEN="$(cat "$HOME/.config/resume-run-cron.token")"; gh api repos/<owner>/<repo>/actions/workflows/resume-run.yml --jq .state | grep -qx active && gh api -X POST repos/<owner>/<repo>/actions/workflows/resume-run.yml/dispatches -f ref=main
   ```
 
-  `gh` của máy runner đăng nhập (`gh auth login`) bằng tài khoản có quyền chạy workflow của repo, không dùng token đăng ký runner. Mỗi lần gọi tốn khoảng 2 phút Actions (mục 2.8). Kiểm các lần chạy gần nhất, cột thứ hai là `schedule` hay `workflow_dispatch`:
+  Cron không dùng `gh auth login` bằng tài khoản người dùng (mọi quyền của tài khoản đó nằm trên máy runner), cũng không dùng token đăng ký runner. Theo mức quyền tối thiểu của `docs/ops/self-hosted-runner.md`, mục 4: một fine-grained token chỉ cho đúng repo đó, chỉ quyền "Actions: Read and write" (đọc trạng thái workflow và chạy nó), hạn ngắn và thay khi hết hạn; lưu trong tệp chỉ người dùng chạy cron đọc được (`chmod 600`, ngoài thư mục repo và ngoài container), truyền vào `gh` bằng `GH_TOKEN` như dòng trên. Token hết hạn thì lần gọi lỗi và lịch của GitHub vẫn chạy như không có cron. Mỗi lần gọi tốn khoảng 2 phút Actions (mục 2.8). Kiểm các lần chạy gần nhất, cột thứ hai là `schedule` hay `workflow_dispatch`:
 
   ```sh
   gh api "repos/<owner>/<repo>/actions/workflows/resume-run.yml/runs?per_page=5" --jq '.workflow_runs[] | [.created_at, .event, .conclusion] | @tsv'
@@ -173,15 +173,15 @@ Không cần thiết lập thêm: workflow dùng hai bí mật `ROUTINE_FIRE_URL
 - Tài khoản Claude của routine hết hạn mức mà cần chạy tiếp ngay: `resume-run` chỉ kích hoạt lại routine của chính tài khoản đó, nên phiên mới cũng không làm được gì. Chuyển sang routine của tài khoản khác:
   1. Ở tài khoản kia, dựng môi trường và routine giống hệt mục 2.1 (cùng Network access, biến môi trường, setup script bản mới nhất, prompt, model, không connector), tạo trigger **API** và mã.
   2. Đổi hai bí mật `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN` (mục 2.2) sang routine mới.
-  3. Dừng phiên cũ trên https://claude.ai/code của tài khoản cũ, để nó không chạy tiếp song song khi hạn mức được làm mới.
-  4. Bấm **Actions > start-run > Run workflow** với danh sách đó và **force** (`force` bỏ qua chặn 90 phút, mở lại phiên của chính danh sách có nhánh báo cáo `running`; mục 2.3). Cũng được: bấm **resume-run** khi lần kích hoạt gần nhất đã quá 90 phút và danh sách bắt đầu chưa quá 24 giờ (`started_at`); không thì `resume-check.py` từ chối.
+  3. Dừng mọi phiên mà routine cũ đã mở cho danh sách đó (phiên đầu và mọi phiên `resume-run` đã kích hoạt lại) trên https://claude.ai/code của tài khoản cũ, để không phiên nào chạy tiếp song song khi hạn mức được làm mới.
+  4. Bấm **Actions > start-run > Run workflow** với danh sách đó và **force** (`force` bỏ qua chặn 90 phút, mở lại phiên của chính danh sách có nhánh báo cáo `running`; mục 2.3). Cũng được: bấm **resume-run**, nhưng `resume-check.py` chỉ kích hoạt khi đủ mọi điều kiện của nó: các nhánh của phiên 90 phút không có commit, lần kích hoạt gần nhất đã quá 90 phút, danh sách bắt đầu chưa quá 24 giờ (`started_at`), không mở `local`, không có issue `main-broken` hay `env-broken` đang mở và không có job chờ runner tự host. Thiếu một điều kiện thì script vẫn thoát 0 mà không in danh sách nào, workflow xanh mà không kích hoạt gì: đọc lý do trong phần tóm tắt của lần chạy.
   5. Phiên mới làm lại kiểm tra đầu phiên (`docs/auto-run.md`, mục 4), kể cả `scripts/push-probe.sh` khi danh sách có plan sửa `.github/workflows/`: quyền đẩy thay đổi workflow theo tài khoản (`docs/ops/session-capabilities.md`).
 
   ADR-0049 ý 2 đặt phiên tự chạy dưới tài khoản Claude của người phụ trách: dùng routine của tài khoản khác cần người phụ trách đồng ý. Xong việc thì đổi hai bí mật về routine cũ, hay giữ nếu người phụ trách quyết chuyển hẳn (cùng ý đó: chỉ cần routine mới và đổi mã kích hoạt, không sửa repo). Ô `force` ở bước 4 theo ADR-0049 ý 7.
 - Dừng hẳn một phiên đang chờ: sửa trạng thái danh sách chạy trên nhánh báo cáo sang `finished`. Không tắt workflow để dừng phiên: lần duyệt danh sách hay `start-run` sau sẽ bật lại nó.
 - Lịch tự tắt khi không có phiên (mục 2.8). Muốn chạy tay khi workflow đang tắt thì bật trước (`scripts/schedule-idle.py --enable`, hoặc **Actions > resume-run > Enable workflow**), rồi mới **Run workflow**: workflow đã tắt không nhận lần chạy tay.
 
-**Báo phiên đứng im (`run-watchdog.yml`).** Không cần thiết lập thêm, không dùng bí mật. Mỗi 30 phút, `scripts/run-watchdog.py` tìm phiên `running` mà 60 phút không có commit (90 phút khi đang có workflow của phiên chạy), rồi mở issue `session-stalled` có sẵn prompt tiếp tục của mục 2.7. Phiên có commit lại thì issue tự đóng. Workflow chỉ ghi issue mang nhãn này, không kích hoạt phiên hay routine.
+**Báo phiên đứng im (`run-watchdog.yml`).** Không cần thiết lập thêm, không dùng bí mật. Mỗi 30 phút, `scripts/run-watchdog.py` tìm phiên `running` mà 60 phút không có commit (90 phút khi đang có workflow của phiên chạy), rồi mở issue `session-stalled` có sẵn prompt tiếp tục của mục 2.7 (danh sách mở `local`: lời mở lại của đoạn Phiên `local` bị ngắt ở mục đó). Phiên có commit lại thì issue tự đóng. Workflow chỉ ghi issue mang nhãn này, không kích hoạt phiên hay routine.
 
 - Tốn khoảng 2 phút Actions mỗi lần (job `watch` và job `idle`). Lịch tự tắt khi không có phiên, như `resume-run` (mục 2.8).
 - App không cần (ví dụ không bao giờ mở phiên bằng `claude --cloud`) thì xóa file workflow. Tắt tay không đủ: lần duyệt danh sách sau sẽ bật lại.
@@ -215,8 +215,26 @@ Worktree riêng cho nhánh báo cáo: thư mục chính luôn ở nhánh của t
 
 1. Issue `session-stalled` (workflow `run-watchdog.yml`, mỗi 30 phút khi lịch đang bật: danh sách vừa được duyệt, hay phiên đã bật ở đầu phiên) báo khi phiên không có commit 60 phút; thân issue có sẵn prompt dưới đây kèm dòng tiếp tục (`docs/auto-run.md`, mục 4, Phiên đứng im). Xem nhánh báo cáo `claude/RUN-YYYYMMDD-NN-report` trên GitHub: danh sách chạy còn `running` và dòng thời gian cho biết phiên dừng ở task nào. Giờ commit cuối trên các nhánh của phiên là giờ dừng. Đoạn Nhánh chưa đẩy của báo cáo có dòng Patch trên nhánh báo cáo thì người xem patch rồi tự quyết lấy lại nhánh bằng lệnh in ở đó.
 2. Kiểm lại như phần Trước khi mở (bước 2, 3).
-3. Mở một phiên `claude --cloud` mới với cùng prompt và cùng danh sách chạy, thêm một dòng: "Đây là phiên tiếp tục: nhánh báo cáo đã có, danh sách chạy đang running. Làm theo docs/auto-run.md, mục 4, Tiếp tục phiên sau khi hết hạn mức." Phiên mới đọc nhánh báo cáo và đi tiếp như phiên do `resume-run.yml` kích hoạt lại.
+3. Mở một phiên `claude --cloud` mới với cùng prompt và cùng danh sách chạy, thêm một dòng: "Đây là phiên tiếp tục: nhánh báo cáo đã có, danh sách chạy đang running. Làm theo docs/auto-run.md, mục 4, Tiếp tục phiên sau khi hết hạn mức." Phiên mới đọc nhánh báo cáo và đi tiếp như phiên do `resume-run.yml` kích hoạt lại. Danh sách mở `local` thì không dùng bước này: làm theo đoạn Phiên `local` bị ngắt bên dưới.
 4. Phiên dừng giữa một lệnh dài (tiến trình bị khởi động lại, lệnh trả mã 137) mà vẫn còn chạy thì không cần làm gì: phiên tự chạy lại lệnh đó.
+
+**Phiên `local` bị ngắt.** Danh sách mở trên máy của dev (`opened_as: local`, chưa có `opened_as` thì `open_with: local`) cũng không được `resume-run.yml` tiếp tục (`docs/auto-run.md`, mục 4, Phiên `local`); issue `session-stalled` của nó có sẵn lời mở lại dưới đây. Không dùng prompt `claude --cloud` ở trên, kể cả bản trong issue của danh sách khác: phiên mở bằng prompt đó ghi `opened_as: cloud`, `resume-check.py` không còn bỏ qua danh sách, và routine có thể mở thêm một phiên trong lúc máy vẫn làm danh sách đó.
+
+1. Xem phiên trên máy còn chạy không (terminal đã mở Claude Code). Còn chạy thì không làm gì.
+2. Kiểm như phần Trước khi mở, bước 2 (trừ `env-broken`: issue đó nói về môi trường cloud, không chặn phiên `local`) và bước 3.
+3. Mở lại trên chính máy đó, ở cùng thư mục repo: commit chưa đẩy của phiên cũ nằm ở đó. Máy cắm điện, Claude Code chạy dưới `caffeinate -dimsu claude` trên macOS hay `systemd-inhibit --what=idle:sleep claude` trên Linux (`docs/auto-run.md`, mục 2), rồi dán:
+
+```text
+Bạn đang chạy một phiên tự chạy của repo này trên máy của dev (phiên local), không qua routine, start-run.yml hay claude --cloud. Đọc CLAUDE.md, docs/CLAUDE.md và docs/auto-run.md, rồi làm đúng quy trình trong docs/auto-run.md.
+
+Danh sách chạy: docs/runs/RUN-YYYYMMDD-NN.md. Danh sách không có trạng thái approved thì không làm task nào, kết thúc phiên và báo lý do.
+
+Nhánh: làm trong thư mục repo này, nhánh báo cáo và nhánh task như docs/auto-run.md (docs/ops/session-capabilities.md, dòng local).
+
+Đây là phiên tiếp tục: nhánh báo cáo đã có, danh sách chạy đang running. Làm theo docs/auto-run.md, mục 4, Tiếp tục phiên sau khi hết hạn mức. Ghi opened_as: local vào danh sách chạy trên nhánh báo cáo.
+```
+
+4. Máy không làm tiếp được nữa: chuyển sang routine bằng `start-run` có `force` (mục 2.3), sau khi chắc phiên trên máy đã dừng; phiên routine ghi `opened_as: routine` và từ đó được `resume-run.yml` tiếp tục.
 
 **Sau phiên.** Ghi tiền credit phiên đã dùng (số dư trước trừ số dư sau) vào cột `credit_usd` của `docs/metrics/token-usage.csv`:
 
