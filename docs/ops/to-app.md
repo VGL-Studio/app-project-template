@@ -122,25 +122,27 @@ Kiểm tra, test và cấu hình riêng của app không đặt trong file của
 | `package=` | `docs/template-sync.txt` |
 | `STAGING_APPLICATION_ID` | `.github/workflows/staging.yml`, cùng `package_name` trong `app/src/staging/google-services.json` giả và package của app Android staging ở `docs/ops/staging-and-runs.md` mục 1.1 |
 
-Đổi cả bốn trong một PR, hay các PR liền nhau, không có đợt đồng bộ nào ở giữa. Lý do:
+Đổi cả bốn trong một PR; không gói được trong một PR thì dùng các PR liền nhau, không có đợt đồng bộ nào ở giữa. Lý do:
 
-- `template-sync.sh` dựng dự án mẫu theo `package=`: đổi tên gói của mẫu thành `package=` trong mọi tệp văn bản ngoài `docs/adr/`, và chuyển thư mục nguồn sang đường dẫn của `package=`. Gói Kotlin khác `package=` thì tệp mới của mẫu vào app dưới gói cũ.
-- `applicationId` khác `package=` thì phía mẫu của `staging.yml` mang `<package=>.staging`, tức tên cũ. Đợt đồng bộ mà mẫu sửa gần dòng `STAGING_APPLICATION_ID` sẽ xung đột. Cách gộp "lấy bản mẫu" (mục 2) trả về tên cũ. Bước phát staging khi đó tìm app cũ trong `google-services.json`: báo lỗi nếu project staging không còn app đó, hay tải bản build lên app cũ nếu còn.
+- `template-sync.sh` dựng dự án mẫu theo `package=`: đổi tên gói của mẫu thành `package=` trong mọi tệp văn bản ngoài `docs/adr/`, và chuyển thư mục nguồn sang đường dẫn của `package=`. Gói Kotlin khác `package=` thì tệp mới của mẫu vào app dưới gói của `package=`, khác gói Kotlin của app.
+- `applicationId` khác `package=` thì phía mẫu của `staging.yml` mang `<package=>.staging`, tức tên cũ. Đợt đồng bộ mà mẫu sửa gần dòng `STAGING_APPLICATION_ID` sẽ xung đột. Cách gộp "lấy bản mẫu" (mục 2) trả về tên cũ. Bước phát staging khi đó tìm app cũ trong `google-services.json`: báo lỗi nếu project staging không còn app đó, hay dùng app id của app cũ khi tải lên.
 
-`applicationId` cố ý khác gói Kotlin lâu dài thì đặt `package=` bằng gói Kotlin, và đặt lại `STAGING_APPLICATION_ID` sau mỗi đợt đồng bộ (mục 6).
+`applicationId` cố ý khác gói Kotlin lâu dài thì đặt `package=` bằng gói Kotlin, và sau mỗi đợt đồng bộ (mục 6) đặt lại `STAGING_APPLICATION_ID` cùng `package_name` của tệp giả `app/src/staging/google-services.json`, cả hai giữ là `<applicationId>.staging`.
 
-Thay đổi chạm `.github/` nên làm bằng plan rủi ro cao của app (`CLAUDE.md`, mục Không được làm). ADR giữ nguyên văn, như `new-app.sh` làm.
+Thay đổi chạm `.github/` phải làm bằng plan rủi ro cao đã được duyệt chéo của app (`CLAUDE.md`, mục Không được làm). ADR giữ nguyên văn, như `new-app.sh` làm.
+
+Đổi tên gói là ngoại lệ có chủ đích của quy tắc "không sửa" tệp giả `app/src/staging/google-services.json` (`CLAUDE.md`, mục Lệnh) và của phần "app không sửa" ở mục 2 (`scripts/tests/run.sh`, `scripts/tests/playbook/*.log`, `docs/ops/`, module core): chỉ thay tên gói như `new-app.sh` làm, không sửa gì khác trong tệp giả và trong phần của mẫu. Đợt đồng bộ dựng mẫu theo `package=` mới, nên các chỗ này không xung đột.
 
 ### 8.2. Các bước
 
-1. **Firebase staging.** Thêm app Android `<applicationId mới>.staging` vào project Firebase staging, tải lại `google-services.json`, cập nhật bí mật `STAGING_GOOGLE_SERVICES_JSON` (`docs/ops/staging-and-runs.md`, mục 1.1 và 1.3). Tệp tải về có mọi app Android của project, nên bước phát staging của tên cũ vẫn chạy tới khi PR đổi tên merge.
-2. **Chọn lúc.** Không có đợt đồng bộ đang dở (nhánh `template-sync/...` chưa merge) hay phiên tự chạy đang chạy. Không chạy đợt đồng bộ nào tới khi bước 4 xong.
-3. **Đổi bốn chỗ** ở mục 8.1 trong một PR. Đổi tên gói giống `new-app.sh`: chuyển thư mục nguồn, thay tên gói cả dạng dấu chấm lẫn dạng dấu gạch chéo, trừ `docs/adr/`.
+1. **Firebase staging** (người làm). Thêm app Android `<applicationId mới>.staging` vào project Firebase staging, tải lại `google-services.json`, cập nhật bí mật `STAGING_GOOGLE_SERVICES_JSON` (`docs/ops/staging-and-runs.md`, mục 1.1 và 1.3). Tệp tải về có mọi app Android của project, nên bước phát staging của tên cũ vẫn chạy tới khi PR đổi tên merge. Cấu hình production theo tên mới (app Android trong project Firebase production, thư mục `~/.vgl-release/<applicationId>/`) cũng do người làm, theo `docs/ops/release.md` mục 1.2 và 2.2; AI không chạm (ADR-0049).
+2. **Chọn lúc.** Không có đợt đồng bộ đang dở (nhánh `template-sync/...` chưa merge) hay phiên tự chạy đang chạy. Không còn PR hay nhánh task đang mở: merge hay đóng trước. Plan chưa làm thì viết lại đường dẫn sau khi đổi, vì mục 3.2 của plan ghi đường dẫn theo gói. Không chạy đợt đồng bộ nào tới khi bước 4 xong.
+3. **Đổi bốn chỗ** ở mục 8.1 trong một PR, hay các PR liền nhau như mục 8.1. Đổi tên gói giống `new-app.sh`: chuyển thư mục nguồn, thay tên gói cả dạng dấu chấm lẫn dạng dấu gạch chéo, trừ `docs/adr/`.
 4. **Kiểm** trước khi merge:
-   - `git grep -nF '<tên gói cũ>' -- ':!docs/adr'` chỉ còn chỗ cố ý giữ (ví dụ sổ bài học, plan đã xong);
-   - `scripts/check.sh`: build cả bản staging, mà plugin Google Services dừng build khi `google-services.json` giả không có app khớp `<applicationId>.staging`;
+   - `git grep -nF -e '<tên gói cũ>' -e '<tên gói cũ, dạng a/b/c>' -- ':!docs/adr'` chỉ còn chỗ cố ý giữ (ví dụ sổ bài học, plan đã xong);
+   - `scripts/check.sh`: build cả bản staging, mà plugin Google Services dừng build khi `google-services.json` giả không có app khớp `<applicationId>.staging` (lỗi `No matching client found for package name`, PB-07 của `docs/ops/failure-playbook.md`);
    - `scripts/tests/run.sh`.
 5. **Kiểm sau merge:**
    - chạy tay `env-canary` với `setup_only`: `scripts/setup-check.sh --staging` đọc `applicationId` từ `app/build.gradle.kts` và báo lỗi khi bí mật `STAGING_GOOGLE_SERVICES_JSON` không có app `<applicationId>.staging`;
    - chạy `staging`, xem bản build nằm ở app mới trên App Distribution.
-6. **Đợt đồng bộ sau** chạy như mục 4. `template-sync.sh` không có chế độ chạy thử, nhưng nhánh nó tạo chỉ nằm trên máy: trước khi đẩy, `git grep -nF '<tên gói cũ>'` trên nhánh đó không thêm chỗ nào ngoài bước 4.
+6. **Đợt đồng bộ sau** chạy như mục 4. `template-sync.sh` không có chế độ chạy thử, nhưng nhánh nó tạo chỉ nằm trên máy: trước khi đẩy, `git grep -nF -e '<tên gói cũ>' -e '<tên gói cũ, dạng a/b/c>' -- ':!docs/adr'` trên nhánh đó không thêm chỗ nào ngoài bước 4.
