@@ -694,6 +694,23 @@ class BannerSlotHostTest {
     }
 
     @Test
+    fun mrec_keepSpaceWhenEmpty_adThenRevoked_keeps250() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setHost()
+        update { views.last.emitLoaded() }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        assertAdShown(true)
+
+        // B-06: consent withdrawn after an ad keeps the frame at its height, the ad hidden.
+        update { gateOpen = false }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        assertAdShown(false)
+        assertEquals(0, views.last.destroyCount)
+    }
+
+    @Test
     fun mrec_keepSpaceWhenEmpty_switchedOffWhileAdShows_collapsesTo0() {
         kind = BannerSizeKind.MEDIUM_RECTANGLE
         heightDp = MREC_HEIGHT_DP

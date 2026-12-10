@@ -80,13 +80,24 @@ class BannerFrameTest {
             HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 0,
             HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = false) to 0,
             HeightRow(BannerFrame.NONE, BannerSizeKind.ANCHORED, failedBeforeAd = true) to 0,
+            // The banner of a bottom bar never keeps an empty frame after a failure (D-04), whatever the parameter.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = true, inBottomBar = true) to 0,
+            // Control: a bottom bar banner loading its first ad keeps its height.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = false, inBottomBar = true) to 250,
         )
 
         rows.forEach { (row, expected) ->
             assertEquals(
                 "$row",
                 expected,
-                bannerSlotHeightDp(row.frame, row.kind, 250, row.failedBeforeAd, keepSpaceWhenEmpty = true),
+                bannerSlotHeightDp(
+                    row.frame,
+                    row.kind,
+                    250,
+                    row.failedBeforeAd,
+                    row.inBottomBar,
+                    keepSpaceWhenEmpty = true,
+                ),
             )
         }
     }
