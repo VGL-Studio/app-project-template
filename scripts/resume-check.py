@@ -16,6 +16,12 @@ its own. It is not continued when it started more than MAX_HOURS ago: people dec
 self-hosted runner (ADR-0042; scripts/wait-run.sh exit 7), however long it has waited: below the wait of exit 7 the
 session may still be waiting for it, so a second session would overlap.
 
+Never continued either: a list opened on a developer machine (`opened_as: local`, the way the session was really
+opened, written by the session at its start; else `open_with: local`), since the machine may still be working on it
+and a routine would be a second session on the same list; and a list that start-run.yml or resume-run.yml fired the
+routine for within FIRE_MINUTES (like scripts/auto-start-check.py), since the new session may still be building its
+environment and another caller (a cron on a self-hosted runner, a run by hand) would open a second session.
+
 scripts/runners-app.conf, only in an app whose runner model is not ADR-0042 (an ADR of the app), may set the runner
 page the message names (RUNNER_DOC); the file is read and checked as scripts/wait-run.sh reads it, and its
 RUNNER_QUEUE_MINUTES and RUNNER_LABELS do not apply here. RUNNERS_APP_CONF (tests) names another file.
@@ -23,7 +29,7 @@ RUNNER_QUEUE_MINUTES and RUNNER_LABELS do not apply here. RUNNERS_APP_CONF (test
 The workflow runs it every hour while its schedule is on; it turns itself off when idle (scripts/schedule-idle.py).
 
 Uses only `gh api` (REST); GITHUB_REPOSITORY or the origin remote gives the repository.
-RESUME_STALE_MINUTES, RESUME_MAX_HOURS and RESUME_NOW (ISO time, tests) override the defaults.
+RESUME_STALE_MINUTES, RESUME_MAX_HOURS, RESUME_FIRE_MINUTES and RESUME_NOW (ISO time, tests) override the defaults.
 Messages are in Vietnamese for the team.
 """
 
@@ -36,7 +42,12 @@ from datetime import datetime, timedelta, timezone
 
 STALE_MINUTES = int(os.environ.get("RESUME_STALE_MINUTES", "90"))
 MAX_HOURS = int(os.environ.get("RESUME_MAX_HOURS", "24"))
+FIRE_MINUTES = int(os.environ.get("RESUME_FIRE_MINUTES", "90"))
 REPORT_BRANCH = re.compile(r"^claude/(RUN-\d{8}-\d{2})-report$")
+# (workflow, job name, fire step): the jobs that fire the routine. start-run.yml names its job "fire <run file>"; the
+# resume job of resume-run.yml has no name of its own. scripts/tests/run.sh checks both files keep these names.
+FIRES = (("start-run.yml", "fire", "Kích hoạt routine"), ("resume-run.yml", "resume", "Kích hoạt lại routine"))
+STEP_RAN = {"success", "failure", "cancelled"}
 
 
 def say(message):
@@ -160,8 +171,49 @@ def waiting_job():
     return None
 
 
+def opened_local(fields):
+    """True when the session was opened on a developer machine: opened_as, else open_with, says local."""
+    return (fields.get("opened_as") or fields.get("open_with") or "").lower() == "local"
+
+
+def recent_fire(run_file, started, now):
+    """(workflow, minutes ago, Actions run id) of a fire of the routine for this run list within FIRE_MINUTES, or None.
+    A start-run job names its list ("fire <run file>"; a bare "fire" counts for any list). A resume-run job does not,
+    so its fire counts when it came after the list started (one session runs at a time). The fire step counts once it
+    ran, even if the job then failed: the call may have been made. Runs not updated within the window are not read.
+    An answer of another shape is a failed read."""
+    window = timedelta(minutes=FIRE_MINUTES)
+    for workflow, job_name, step_name in FIRES:
+        path = f"actions/workflows/{workflow}/runs?per_page=20"
+        runs = api(path)
+        if not isinstance(runs, dict) or not isinstance(runs.get("workflow_runs"), list):
+            raise LookupError(path)
+        for run in runs["workflow_runs"]:
+            updated = moment(run.get("updated_at"))
+            if updated and now - updated > window:
+                continue
+            jobs_path = f"actions/runs/{run.get('id')}/jobs?filter=all&per_page=50"
+            jobs = api(jobs_path)
+            if not isinstance(jobs, dict) or not isinstance(jobs.get("jobs"), list):
+                raise LookupError(jobs_path)
+            names = {job_name, f"{job_name} {run_file}"} if workflow == "start-run.yml" else {job_name}
+            for job in jobs["jobs"]:
+                if str(job.get("name", "")) not in names:
+                    continue
+                step = next((s for s in job.get("steps") or [] if s.get("name") == step_name), None)
+                if not step or step.get("conclusion") not in STEP_RAN:
+                    continue
+                done = moment(step.get("completed_at")) or moment(job.get("completed_at"))
+                if not done or now - done > window:
+                    continue
+                if workflow == "resume-run.yml" and started and done < started:
+                    continue
+                return workflow, int((now - done).total_seconds() // 60), run.get("id")
+    return None
+
+
 def main():
-    now = moment(os.environ["RESUME_NOW"]) if os.environ.get("RESUME_NOW") else datetime.now(timezone.utc)
+    now =moment(os.environ["RESUME_NOW"]) if os.environ.get("RESUME_NOW") else datetime.now(timezone.utc)
     branches = [b["name"] for b in api_all("branches?per_page=100")]
     for branch in sorted(branches):
         match = REPORT_BRANCH.match(branch)
@@ -175,6 +227,10 @@ def main():
             continue
         fields = front_matter(text)
         if fields.get("status") != "running":
+            continue
+        if opened_local(fields):
+            say(f"{run_id} mở bằng local (máy dev): resume-run không tiếp tục phiên local, vì máy có thể vẫn đang làm "
+                "danh sách này; người mở lại phiên trên máy (docs/auto-run.md, mục 4).")
             continue
         started = moment(fields.get("started_at"))
         if started and now - started > timedelta(hours=MAX_HOURS):
@@ -201,6 +257,12 @@ def main():
             job_name, actions_run = waiting
             where = f"; xem {RUNNER_DOC}" if RUNNER_DOC else ""
             say(f"Không tiếp tục: job {job_name} (lần chạy {actions_run}) đang chờ runner tự host (ADR-0042{where}).")
+            continue
+        fired = recent_fire(run_file, started, now)
+        if fired:
+            workflow, minutes, actions_run = fired
+            say(f"{run_id} đã dừng giữa chừng, nhưng {workflow} vừa kích hoạt routine cho danh sách này {minutes} phút "
+                f"trước (lần chạy {actions_run}): chờ phiên đó đẩy commit, không kích hoạt thêm.")
             continue
         since = f"{int((now - latest).total_seconds() // 60)} phút" if latest else "không rõ bao lâu"
         say(f"{run_id} đã dừng giữa chừng: không có commit nào trong {since}. Tiếp tục phiên.")
