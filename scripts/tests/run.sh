@@ -7409,8 +7409,28 @@ expect "device-scenario: named=ad_continue waits for and taps the Vietnamese but
 expect "device-scenario: named=ad_continue waits for and taps the English button in content-desc" "0 1 1" \
   "$(ds_run "blank.xml app-open-en-desc.xml" "$ds_files/ad-continue.txt") $(ds_count 'result=đạt') $(ds_count '^shell input tap 540 1550$' "$ds_calls")"
 ds_script ad-continue-other.txt 'tap_if named=ad_continue' 'expect_no named=ad_continue' 'wait named=ad_continue 1'
-expect "device-scenario: named=ad_continue does not match a label outside its list" "0 0 1 1" \
+# The fixture also has a button whose labels only contain a label of the list ("Continue to app later"): named=
+# compares whole labels, never "contains".
+expect "device-scenario: named=ad_continue does not match a label outside its list or one that only contains it" \
+  "0 0 1 1" \
   "$(ds_run "app-open-other.xml" "$ds_files/ad-continue-other.txt") $(ds_count 'input tap' "$ds_calls") $(ds_count 'step=2 expect_no named=ad_continue ok') $(ds_count 'step=3 wait named=ad_continue 1 FAIL')"
+# A dump may carry the label with extra spaces, in another case or decomposed (NFD): named= normalizes both sides
+# (NFC, strip, casefold) before it compares them. The fixture is written here, so the NFD form is exact.
+mkdir -p "$work/ds-nfd"
+python3 -I - "$ds_fixtures/app-open-vi.xml" "$work/ds-nfd/app-open-nfd.xml" << 'PY'
+import sys
+import unicodedata
+from xml.sax.saxutils import quoteattr
+
+label = "  " + unicodedata.normalize("NFD", "Tiếp tục đến ứng dụng").upper() + " "
+source = open(sys.argv[1], encoding="utf-8").read()
+out = source.replace('text="Tiếp tục đến ứng dụng"', "text=" + quoteattr(label))
+out = out.replace("[100,2000][980,2140]", "[100,1700][980,1840]")
+assert out != source and unicodedata.normalize("NFC", label) != label
+open(sys.argv[2], "w", encoding="utf-8").write(out)
+PY
+expect "device-scenario: named=ad_continue matches a label with extra spaces, another case and NFD" "0 1 1" \
+  "$(ds_fixtures="$work/ds-nfd" ds_run "app-open-nfd.xml" "$ds_files/ad-continue.txt") $(ds_count 'result=đạt') $(ds_count '^shell input tap 540 1770$' "$ds_calls")"
 ds_script ad-continue-bad.txt 'tap_if named=ad_contineu'
 expect "device-scenario: check names an unknown named= selector and the known names" "1 1 1" \
   "$(code=0; python3 -I scripts/device-scenario.py check "$ds_files/ad-continue-bad.txt" > "$work/ds-check.out" 2>&1 || code=$?; echo "$code") $(grep -c 'named=ad_contineu' "$work/ds-check.out" || true) $(grep -c 'ad_continue[^u]' "$work/ds-check.out" || true)"
