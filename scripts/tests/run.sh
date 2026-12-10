@@ -6020,6 +6020,28 @@ run_check > /dev/null
 expect "run-check: in a dependency cycle each task counts the other once, never itself" "1 1" \
   "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 1 task (T-002)$' "$work/run-check.out" || true) $(
     grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-001)$' "$work/run-check.out" || true)"
+radius_plans T-001 T-002 T-003
+write_ticket T-001 ''
+write_ticket T-002 'T-001'
+write_ticket T-003 'T-001'
+write_run "$(run_row 1 T-001)$(run_row 2 T-002)$(run_row 3 T-002)$(run_row 4 T-003)"
+run_check > /dev/null
+expect "run-check: a task listed twice is counted and listed once, at its first row" "1 1" \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 2 task (T-002, T-003)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: 0 task: T-002, T-003$' "$work/run-check.out" || true)"
+write_run "$(run_row 1 T-001)$(run_row 2 T-001)$(run_row 3 T-002)"
+run_check > /dev/null
+expect "run-check: a task listed twice that others depend on has one line" 1 \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự' "$work/run-check.out" || true)"
+write_ticket T-003 'T-002'
+rm -f "$rr"/docs/features/demo/plans/T-002-x.md
+write_run "$(run_row 1 T-001)$(run_row 2 T-002)$(run_row 3 T-003)"
+expect "run-check: a task whose plan is missing still passes on its ticket's dependencies to the count" "stop 1" \
+  "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 2 task (T-002, T-003)$' "$work/run-check.out" || true)"
+rm -f "$rr"/docs/features/demo/tickets/T-002-x.md
+expect "run-check: a task whose ticket is missing passes on no dependencies, as rule 13 says" "stop 1 1" \
+  "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-003)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: 0 task: T-001, T-003$' "$work/run-check.out" || true)"
 rm -f "$rr"/docs/features/demo/tickets/T-00[3-8]-x.md "$rr"/docs/features/demo/plans/T-00[3-8]-x.md
 write_ticket T-001 ''
 write_ticket T-002 ''
