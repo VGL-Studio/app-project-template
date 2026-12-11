@@ -1706,12 +1706,32 @@ expect "playbook: an NPE in the test itself is not PB-22" khong-co "$(pb_head "$
 # is a rate limit: it takes the longer schedule of PB-25.
 expect "playbook: PB-26 Robolectric could not download android-all (MavenArtifactFetcher) -> lich-thu-lai" \
   "PB-26 lich-thu-lai" "$(pb_head $pb_dir/PB-26.log)"
-printf '%s\n' '> Task :core:designsystem:testDebugUnitTest' '' 'AppThemeTest > classMethod FAILED' \
-  '    java.lang.AssertionError at AppThemeTest.kt:42' '' '15 tests completed, 1 failed' > "$work/pb26-other-assert.log"
+printf '%s\n' '> Task :core:designsystem:testDebugUnitTest' '' 'ComponentsTest > classMethod FAILED' \
+  '    java.lang.AssertionError at ComponentsTest.kt:42' '' '15 tests completed, 1 failed' > "$work/pb26-other-assert.log"
 expect "playbook: an AssertionError in the test itself is not PB-26" khong-co "$(pb_head "$work/pb26-other-assert.log")"
 cat $pb_dir/PB-25.log $pb_dir/PB-26.log > "$work/pb-429-and-fetcher.log"
 expect "playbook: a log with a 429 and a MavenArtifactFetcher failure is PB-25" "PB-25 lich-thu-lai" \
   "$(pb_head "$work/pb-429-and-fetcher.log")"
+# The full stack trace (test report XML, or a log with exceptionFormat full) names the fetcher by its class path.
+printf '%s\n' 'java.lang.AssertionError: Failed to fetch maven artifact' \
+  '	at org.robolectric.internal.dependency.MavenArtifactFetcher.fetchArtifact(MavenArtifactFetcher.java:130)' \
+  > "$work/pb26-full.log"
+expect "playbook: PB-26 also matches the full stack trace line of MavenArtifactFetcher" "PB-26 lich-thu-lai" \
+  "$(pb_head "$work/pb26-full.log")"
+# The full trace also carries the HTTP code of HttpURLConnection: a 429 there is the rate limit of PB-25, while
+# another code (503) keeps the short schedule of PB-26.
+printf '%s\n' 'java.lang.AssertionError: Failed to fetch maven artifact' \
+  '	at org.robolectric.internal.dependency.MavenArtifactFetcher.fetchArtifact(MavenArtifactFetcher.java:130)' \
+  'Caused by: java.io.IOException: Server returned HTTP response code: 429 for URL: https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/x.jar' \
+  > "$work/pb26-full-429.log"
+expect "playbook: a full trace with Server returned HTTP response code: 429 and MavenArtifactFetcher is PB-25" \
+  "PB-25 lich-thu-lai" "$(pb_head "$work/pb26-full-429.log")"
+printf '%s\n' 'java.lang.AssertionError: Failed to fetch maven artifact' \
+  '	at org.robolectric.internal.dependency.MavenArtifactFetcher.fetchArtifact(MavenArtifactFetcher.java:130)' \
+  'Caused by: java.io.IOException: Server returned HTTP response code: 503 for URL: https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/x.jar' \
+  > "$work/pb26-full-503.log"
+expect "playbook: a full trace with HTTP response code 503 and MavenArtifactFetcher stays PB-26" \
+  "PB-26 lich-thu-lai" "$(pb_head "$work/pb26-full-503.log")"
 expect "playbook: PB-23 script tests on a Mac with bash 3.2 -> moi-truong, not PB-02" "PB-23 moi-truong" \
   "$(pb_head $pb_dir/PB-23.log)"
 # The other messages of bash 3.2 and BSD sed, each alone in a log (the commands are built so this file stays clean

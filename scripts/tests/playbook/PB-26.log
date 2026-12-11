@@ -5,7 +5,7 @@ CatalogPageLayoutTest > classMethod FAILED
         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:168
             Caused by: java.io.IOException at HttpURLConnection.java:2059
 
-AppThemeTest > classMethod FAILED
+ComponentsTest > classMethod FAILED
     java.lang.AssertionError at MavenArtifactFetcher.java:130
         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:168
             Caused by: java.io.IOException at HttpURLConnection.java:2059
