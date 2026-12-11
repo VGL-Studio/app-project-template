@@ -56,7 +56,7 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
+        assertEquals(1, outcomes.count { it is RewardedOutcome.Granted })
         assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.showAgains)
     }
@@ -84,7 +84,8 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
+        assertEquals(1, outcomes.count { it is RewardedOutcome.Granted })
+        assertEquals(RewardedOutcome.Granted(byAd = true), outcomes.last { it is RewardedOutcome.Granted })
         assertEquals(listOf("rw_get_item"), port.showAgains)
     }
 
@@ -1141,7 +1142,8 @@ class RewardedTurnsTest {
         port.ready["rw_get_item"] = true
 
         request()
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
+        assertEquals(1, outcomes.count { it is RewardedOutcome.Granted })
+        assertEquals(RewardedOutcome.Granted(byAd = true), outcomes.last { it is RewardedOutcome.Granted })
         assertEquals(listOf("rw_get_item"), port.rewards)
 
         port.syncShowedReward = false

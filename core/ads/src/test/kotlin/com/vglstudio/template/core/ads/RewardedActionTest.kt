@@ -903,8 +903,8 @@ class RewardedActionTest {
 
     @Test
     fun grantedResult_grantedByAd_withoutOnScreenSeen_isAdWatched() {
-        // The turns can give the reward to a handler that got no OnScreen (a tap that joined the decision of the
-        // same handler already had it dropped): the reward of the SDK still counts as watched.
+        // A Granted with byAd = true counts as watched even when this handler never saw OnScreen: the result comes
+        // from byAd alone (the turns may drop OnScreen for a tap that joined the decision of the same handler).
         composeRule.setContent { Subject() }
         enabled.tryEmit(true)
         start()
@@ -917,6 +917,9 @@ class RewardedActionTest {
 
     @Test
     fun grantedResult_adOnScreenInEarlierOpening_doesNotCarryOver() {
+        // Intent now that the result comes from byAd alone (no "ad seen" flag kept by the handler): an OnScreen in an
+        // earlier opening must not turn a later Granted(byAd = false) into "watched". Kept as a guard against bringing
+        // back such a flag.
         // First opening: the ad covers the screen, then closes before the reward (R-04): nothing runs.
         composeRule.setContent { Subject() }
         enabled.tryEmit(true)

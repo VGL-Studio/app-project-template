@@ -6,9 +6,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What one caller of a rewarded turn gets (R-02 to R-04): [OnScreen] when the ad covers the screen (the dialog
- * closes), [Granted] when the SDK reports the reward (the action runs), [NoAd] when no ad could be shown, with whether
- * it was the network ([NoAd.network], R-03) and whether the policy of the placement lets the action run
- * ([NoAd.granted], MC-05). Closing the ad before the reward gives nothing (R-04).
+ * closes), [Granted] when the action runs ([Granted.byAd]: by the reward of the SDK or let through with no ad), [NoAd]
+ * when no ad could be shown, with whether it was the network ([NoAd.network], R-03) and whether the policy of the
+ * placement lets the action run ([NoAd.granted], MC-05). Closing the ad before the reward gives nothing (R-04).
  */
 internal sealed interface RewardedOutcome {
     data object OnScreen : RewardedOutcome
