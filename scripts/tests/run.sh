@@ -1701,6 +1701,17 @@ printf '%s\n' 'FooTest > bar FAILED' '    java.lang.NullPointerException at Shad
 expect "playbook: PB-22 also matches the short Gradle line of the NPE" "PB-22 chay-lai" "$(pb_head "$work/pb22-short.log")"
 printf '%s\n' 'FooTest > bar FAILED' '    java.lang.NullPointerException at FooTest.kt:12' > "$work/pb22-other-npe.log"
 expect "playbook: an NPE in the test itself is not PB-22" khong-co "$(pb_head "$work/pb22-other-npe.log")"
+# Robolectric downloads the android-all jar while tests run, so its download error is not a Gradle download line of
+# PB-09. The same Gradle failure lines with an assertion of the test itself are a real failure. A 429 in the same log
+# is a rate limit: it takes the longer schedule of PB-25.
+expect "playbook: PB-26 Robolectric could not download android-all (MavenArtifactFetcher) -> lich-thu-lai" \
+  "PB-26 lich-thu-lai" "$(pb_head $pb_dir/PB-26.log)"
+printf '%s\n' '> Task :core:designsystem:testDebugUnitTest' '' 'AppThemeTest > classMethod FAILED' \
+  '    java.lang.AssertionError at AppThemeTest.kt:42' '' '15 tests completed, 1 failed' > "$work/pb26-other-assert.log"
+expect "playbook: an AssertionError in the test itself is not PB-26" khong-co "$(pb_head "$work/pb26-other-assert.log")"
+cat $pb_dir/PB-25.log $pb_dir/PB-26.log > "$work/pb-429-and-fetcher.log"
+expect "playbook: a log with a 429 and a MavenArtifactFetcher failure is PB-25" "PB-25 lich-thu-lai" \
+  "$(pb_head "$work/pb-429-and-fetcher.log")"
 expect "playbook: PB-23 script tests on a Mac with bash 3.2 -> moi-truong, not PB-02" "PB-23 moi-truong" \
   "$(pb_head $pb_dir/PB-23.log)"
 # The other messages of bash 3.2 and BSD sed, each alone in a log (the commands are built so this file stays clean
