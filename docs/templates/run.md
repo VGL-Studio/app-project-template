@@ -31,7 +31,7 @@ staging_build:               # phiên bản bản staging được phát cuối 
 
 <!-- AI điền sau khi lập danh sách, theo docs/ops/pre-run-review.md. Chỉ duyệt khi script qua (duyệt cả đợt: `run-check.py --batch` qua trên bản draft, rồi `run-check.py` không có `--batch` qua sau khi ghi trạng thái) và không còn điểm chặn chưa xử lý. Plan hay spec đổi sau đó thì kiểm tra lại. -->
 
-- **`scripts/run-check.py`:** <khi duyệt cả đợt: kết quả `--batch` trên bản draft (các dòng bỏ qua trạng thái, điểm so); kết quả cuối không có `--batch`: qua, hoặc các lỗi đã sửa>; chú ý: <từng dòng và kết luận>
+- **`scripts/run-check.py`:** <khi duyệt cả đợt: kết quả `--batch` trên bản draft (các dòng bỏ qua trạng thái, điểm so); kết quả cuối không có `--batch`: qua, hoặc các lỗi đã sửa>; chú ý: <từng dòng và kết luận>; các dòng `BỎ QUA NẾU DỪNG` có "từ ngưỡng": <task, số task phụ thuộc, đã xếp đầu chưa, lần chạy thử trên CI thật (cả "Build bản release (R8)") và kết quả, hoặc "Không có"> (`docs/CLAUDE.md`, mục Khi lập danh sách chạy)
 - **Rà soát độc lập:** <ngày, số điểm chặn, nên sửa, ghi chú>
 - **Cách mở phiên:** <open_with và lý do>; khả năng mà plan cần (quy tắc 8 của `run-check.py`, `docs/ops/session-capabilities.md`): <từng dòng và cách xử lý, hoặc "Không có">
 - **Hạn mức Actions:** <số phút CI ước tính của danh sách, số phút còn lại dev đã xem, ngày> (`auto-run.md` mục 1)
@@ -48,6 +48,7 @@ staging_build:               # phiên bản bản staging được phát cuối 
 - [ ] Nhánh chính đang xanh, không có issue hay PR đang mở mang nhãn `main-broken`.
 - [ ] Mọi plan và ticket trong danh sách có trạng thái `approved`.
 - [ ] Các ticket phụ thuộc đã sẵn sàng.
+- [ ] Các dòng `BỎ QUA NẾU DỪNG` của `scripts/run-check.py` (chép nguyên văn; task "từ ngưỡng" được chờ người khi lỗi hạ tầng hết lịch thử lại, `docs/auto-run.md` mục 3): <các dòng>
 - [ ] Bật lịch của `resume-run` và `run-watchdog` sau khi đẩy nhánh báo cáo: `scripts/schedule-idle.py --enable`, mã 0 (`docs/auto-run.md`, mục 2).
 - [ ] Cách mở thật: <cloud | routine | local>, đã ghi vào `opened_as`. Phiên `local`: máy không ngủ (<lệnh xác nhận và kết quả>); chế độ kiểm: <trên máy | kiểm bằng CI, lý do>.
 
@@ -151,6 +152,7 @@ Task lệch ước tính từ 2 lần trở lên: <task, lý do có thể; hoặ
 | Thời gian bước "Cổng chất lượng (scripts/check.sh)" và "Build bản release (R8)" của `pr-check`, lần chạy dài nhất | T-NNN: cổng; release; thời hạn của job |
 | Số lần sửa vì lỗi thật | |
 | Số lần thử lại vì lỗi hạ tầng, tổng thời gian chờ | |
+| Thời gian chờ người vì lỗi hạ tầng (issue `infra-blocked`): task, mã PB, giờ mở và đóng issue hay hết hạn chờ | |
 | Thời gian build và phát staging | |
 | Mức sử dụng | |
 | Tổng token của phiên, phần chung ngoài task | |

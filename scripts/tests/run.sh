@@ -1663,7 +1663,18 @@ expect "playbook: PB-05 also matches Java out of range" "PB-05 moi-truong" "$(pb
 expect "playbook: PB-06 proxy 403 -> moi-truong" "PB-06 moi-truong" "$(pb_head $pb_dir/PB-06.log)"
 expect "playbook: PB-07 fake Firebase file -> nguoi" "PB-07 nguoi" "$(pb_head $pb_dir/PB-07.log)"
 expect "playbook: PB-08 missing R8 classes -> that" "PB-08 that" "$(pb_head $pb_dir/PB-08.log)"
-expect "playbook: PB-09 library download 429 -> lich-thu-lai" "PB-09 lich-thu-lai" "$(pb_head $pb_dir/PB-09.log)"
+expect "playbook: PB-09 library download 5xx -> lich-thu-lai" "PB-09 lich-thu-lai" "$(pb_head $pb_dir/PB-09.log)"
+# 429 (too many requests) has its own row with a longer schedule: the rate limit of a repository outlasts a short
+# network error. A log with both a 429 and a 5xx or a timeout gets the longer schedule.
+expect "playbook: PB-25 Maven Central 429 on a library download -> lich-thu-lai, not PB-09" "PB-25 lich-thu-lai" \
+  "$(pb_head $pb_dir/PB-25.log)"
+cat $pb_dir/PB-09.log $pb_dir/PB-25.log > "$work/pb-429-and-5xx.log"
+expect "playbook: a log with a 429 and a 5xx is PB-25" "PB-25 lich-thu-lai" "$(pb_head "$work/pb-429-and-5xx.log")"
+{ echo '<!-- playbook:start -->'; grep '^| PB-09 ' docs/ops/failure-playbook.md; echo '<!-- playbook:end -->'; } > "$work/pb09-only.md"
+expect "playbook: the PB-09 row alone no longer matches a 429" khong-co "$(pb_head $pb_dir/PB-25.log "$work/pb09-only.md")"
+expect "playbook: the PB-09 row alone still matches a timeout" "PB-09 lich-thu-lai" \
+  "$(printf '%s\n' "> Could not GET 'https://repo.maven.apache.org/maven2/a/b/1/b-1.pom'. Read timed out" > "$work/pb09-timeout.log"
+    pb_head "$work/pb09-timeout.log" "$work/pb09-only.md")"
 expect "playbook: PB-10 a UI timeout without R2 lines is a real failure" "PB-10 that" "$(pb_head $pb_dir/PB-10.log)"
 expect "playbook: PB-11 Maven 403 on a GitHub runner -> chay-lai" "PB-11 chay-lai" "$(pb_head $pb_dir/PB-11.log)"
 expect "playbook: PB-12 Claude org access 403 in a subagent -> cho" "PB-12 cho" "$(pb_head $pb_dir/PB-12.log)"
@@ -1719,11 +1730,11 @@ expect "playbook: PB-24 the app killed with a dying Google Play services process
   "$(pb_head $pb_dir/PB-24.log)"
 # Result lines of scripts/tests/run.sh are dropped before matching: a passed script test whose name quotes the PB-02
 # prefix does not hide the real 429 of the library download.
-expect "playbook: a passed script test quoting HẠ TẦNG: does not make a 429 download PB-02" "PB-09 lich-thu-lai" \
-  "$(pb_head $pb_dir/PB-09-script-tests.log)"
-awk 'BEGIN { OFS = "\t" } { print "build-and-test", "Cổng chất lượng", $0 }' $pb_dir/PB-09-script-tests.log > "$work/pb09-log-failed.log"
-expect "playbook: the job and step columns of gh run view --log-failed do not keep a script test line" "PB-09 lich-thu-lai" \
-  "$(pb_head "$work/pb09-log-failed.log")"
+expect "playbook: a passed script test quoting HẠ TẦNG: does not make a 429 download PB-02" "PB-25 lich-thu-lai" \
+  "$(pb_head $pb_dir/PB-25-script-tests.log)"
+awk 'BEGIN { OFS = "\t" } { print "build-and-test", "Cổng chất lượng", $0 }' $pb_dir/PB-25-script-tests.log > "$work/pb25-log-failed.log"
+expect "playbook: the job and step columns of gh run view --log-failed do not keep a script test line" "PB-25 lich-thu-lai" \
+  "$(pb_head "$work/pb25-log-failed.log")"
 printf '%s\n' '2026-11-15T19:08:09.0000000Z FAIL - x: expected HẠ TẦNG: got y' > "$work/pb-fail-line.log"
 expect "playbook: a failed script test line is not matched either" khong-co "$(pb_head "$work/pb-fail-line.log")"
 printf '%s\n' '2026-11-15T19:08:09.0000000Z HẠ TẦNG: GitHub không cấp máy' > "$work/pb02-timestamp.log"
@@ -5781,7 +5792,7 @@ plan3() { write_run_plan T-003 feature/demo/C.kt '| KB-1 | Unit | `cTest` |' S�
 plan3 '- Đề xuất thứ tự chạy: T-002 chạy sau T-001.'
 write_run "$(run_row 1 T-003)$(run_row 2 T-001)$(run_row 3 T-002)"
 expect "run-check: 'B chạy sau A' in another plan is not about this plan" pass "$(run_check)"
-expect "run-check: 'B chạy sau A' gives no pair with this plan" 0 "$(grep -c 'T-003' "$work/run-check.out" || true)"
+expect "run-check: 'B chạy sau A' gives no pair with this plan" 0 "$(grep -v 'BỎ QUA NẾU DỪNG' "$work/run-check.out" | grep -c 'T-003' || true)"
 write_run "$(run_row 1 T-002)$(run_row 2 T-001)$(run_row 3 T-003)"
 expect "run-check: a hint about two other plans only warns" pass "$(run_check)"
 expect "run-check: the warning reads 'B chạy sau A' as A before B" 1 \
@@ -5948,6 +5959,92 @@ write_run_plan T-002 feature/demo/Unfolded.kt '| KB-1 | Unit | `bTest` |' Tạo
 run_check > /dev/null
 expect "run-check: a file named only in section 6 is no use" 0 "$(grep -c 'L-078' "$work/run-check.out" || true)"
 rm -rf "$rr/.git"
+write_run_plan T-001 feature/demo/A.kt '| KB-1 | Unit | `aTest` |'
+write_run_plan T-002 feature/demo/B.kt '| KB-1 | Unit | `bTest` |'
+write_run "$(run_row 1 T-001)$(run_row 2 T-002)"
+
+# run-check.py prints, for each task, how many tasks of the list are skipped if it stops: the tasks that depend on it
+# directly or through other tasks of the list. A task with many such tasks after a task with few is a warning, since a
+# stop there should show early in the session.
+radius_plans() { # <id>...: tickets and plans of these tasks, each plan creating its own file
+  local id
+  for id in "$@"; do
+    write_run_plan "$id" "feature/demo/R${id#T-}.kt" "| KB-1 | Unit | \`r${id#T-}Test\` |" Tạo
+  done
+}
+radius_plans T-001 T-002 T-003 T-004 T-005 T-006 T-007 T-008
+write_ticket T-001 ''
+write_ticket T-002 'T-001'
+write_ticket T-003 'T-001'
+write_ticket T-004 'T-001'
+write_ticket T-005 'T-001'
+write_ticket T-006 'T-001'
+write_ticket T-007 'T-002, T-003'
+write_ticket T-008 ''
+radius_rows() { local i=0 id rows=""; for id in "$@"; do i=$((i + 1)); rows+="$(run_row "$i" "$id")"; done; write_run "$rows"; }
+radius_rows T-001 T-002 T-003 T-004 T-005 T-006 T-007 T-008
+expect "run-check: a task that many tasks depend on, first in the list, passes without warning" "pass 0" \
+  "$(run_check) $(grep -c 'CHÚ Ý' "$work/run-check.out" || true)"
+expect "run-check: counts the tasks skipped through direct and indirect dependencies, each once" 1 \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 6 task, từ ngưỡng 5 (T-002, T-003, T-004, T-005, T-006, T-007)$' "$work/run-check.out" || true)"
+expect "run-check: a task with fewer dependents than the threshold is not marked" "1 1" \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-007)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: T-003 (thứ tự 3): 1 task (T-007)$' "$work/run-check.out" || true)"
+expect "run-check: the tasks nothing depends on share one line" 1 \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: 0 task: T-004, T-005, T-006, T-007, T-008$' "$work/run-check.out" || true)"
+radius_rows T-008 T-001 T-002 T-003 T-004 T-005 T-006 T-007
+expect "run-check: a task over the threshold after a task with few dependents warns, naming both" "pass 1" \
+  "$(run_check) $(grep -c 'CHÚ Ý: T-001 dừng thì 6 task bị bỏ qua, mà đứng sau T-008 (0 task)' "$work/run-check.out" || true)"
+expect "run-check: tasks under the threshold after it do not warn" 1 "$(grep -c 'CHÚ Ý: .*dừng thì' "$work/run-check.out" || true)"
+write_ticket T-006 ''
+radius_rows T-008 T-001 T-002 T-003 T-004 T-005 T-006 T-007
+expect "run-check: exactly the threshold, 5 dependents, is marked and warns" "pass 1 1" \
+  "$(run_check) $(grep -c 'CHÚ Ý: T-001 dừng thì 5 task bị bỏ qua' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 2): 5 task, từ ngưỡng 5 (T-002, T-003, T-004, T-005, T-007)$' "$work/run-check.out" || true)"
+write_ticket T-005 ''
+radius_rows T-008 T-001 T-002 T-003 T-004 T-005 T-006 T-007
+expect "run-check: one under the threshold, 4 dependents, is neither marked nor warned" "0 0 1" \
+  "$(run_check > /dev/null; grep -c 'từ ngưỡng' "$work/run-check.out" || true) $(grep -c 'dừng thì' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 2): 4 task (T-002, T-003, T-004, T-007)$' "$work/run-check.out" || true)"
+write_ticket T-005 'T-001'
+write_ticket T-006 'T-001'
+radius_rows T-001 T-002 T-003 T-004 T-005 T-006 T-007 T-008
+write_run_plan T-001 feature/demo/R001.kt '| KB-1 | Unit | `r001Test` |' Tạo '' '' done
+expect "run-check: the counts are printed even when the list has errors, as in a session that already ran tasks" "stop 1" \
+  "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 6 task' "$work/run-check.out" || true)"
+radius_plans T-001 T-002
+write_ticket T-001 'T-002'
+write_ticket T-002 'T-001'
+radius_rows T-001 T-002
+run_check > /dev/null
+expect "run-check: in a dependency cycle each task counts the other once, never itself" "1 1" \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 1 task (T-002)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-001)$' "$work/run-check.out" || true)"
+radius_plans T-001 T-002 T-003
+write_ticket T-001 ''
+write_ticket T-002 'T-001'
+write_ticket T-003 'T-001'
+write_run "$(run_row 1 T-001)$(run_row 2 T-002)$(run_row 3 T-002)$(run_row 4 T-003)"
+run_check > /dev/null
+expect "run-check: a task listed twice is counted and listed once, at its first row" "1 1" \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 2 task (T-002, T-003)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: 0 task: T-002, T-003$' "$work/run-check.out" || true)"
+write_run "$(run_row 1 T-001)$(run_row 2 T-001)$(run_row 3 T-002)"
+run_check > /dev/null
+expect "run-check: a task listed twice that others depend on has one line" 1 \
+  "$(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự' "$work/run-check.out" || true)"
+write_ticket T-003 'T-002'
+rm -f "$rr"/docs/features/demo/plans/T-002-x.md
+write_run "$(run_row 1 T-001)$(run_row 2 T-002)$(run_row 3 T-003)"
+expect "run-check: a task whose plan is missing still passes on its ticket's dependencies to the count" "stop 1" \
+  "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-001 (thứ tự 1): 2 task (T-002, T-003)$' "$work/run-check.out" || true)"
+rm -f "$rr"/docs/features/demo/tickets/T-002-x.md
+expect "run-check: a task whose ticket is missing passes on no dependencies, as rule 13 says" "stop 1 1" \
+  "$(run_check) $(grep -c 'BỎ QUA NẾU DỪNG: T-002 (thứ tự 2): 1 task (T-003)$' "$work/run-check.out" || true) $(
+    grep -c 'BỎ QUA NẾU DỪNG: 0 task: T-001, T-003$' "$work/run-check.out" || true)"
+rm -f "$rr"/docs/features/demo/tickets/T-00[3-8]-x.md "$rr"/docs/features/demo/plans/T-00[3-8]-x.md
+write_ticket T-001 ''
+write_ticket T-002 ''
 write_run_plan T-001 feature/demo/A.kt '| KB-1 | Unit | `aTest` |'
 write_run_plan T-002 feature/demo/B.kt '| KB-1 | Unit | `bTest` |'
 write_run "$(run_row 1 T-001)$(run_row 2 T-002)"
@@ -6328,6 +6425,39 @@ expect "token-usage: a subagent whose brief has a Task line counts for that task
   "$(grep -c '^| T-031 | M | 2k | 1k | 0.6x | 1 |' "$work/tokens-brief.out")"
 expect "token-usage: a task named in passing and the main session stay shared" 1 \
   "$(grep -c '^| Chung (ngoài task) | - | - | 2k | - | 2 |' "$work/tokens-brief.out")"
+# In a session opened by a routine, a subagent transcript starts with a user message the environment injects
+# ("[SCHEDULED TASK ..."); the brief with the Task line is the next user message. Only the brief is read: a later
+# user message or a tool result naming a task is not the brief.
+mkdir -p "$work/projects-routine/p/s/subagents"
+scheduled_line() {
+  printf '{"type":"user","message":{"role":"user","content":"[SCHEDULED TASK run-tasks] Run the tasks of the run list.\\nPlan: y"}}\n'
+}
+{
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":"Plan: x\\nTask: T-031\\nWorktree: ../task-T-031"}}\n'
+  usage_line s1 claude/RUN-20261018-01-report 2026-10-18T01:12:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-1.jsonl"
+{ # The brief as the first user message still counts.
+  printf '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Plan: x\\nTask: T-031"}]}}\n'
+  usage_line s2 claude/RUN-20261018-01-report 2026-10-18T01:13:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-2.jsonl"
+{ # A third user message with a Task line is not the brief.
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":"Review the run list."}}\n'
+  printf '{"type":"user","message":{"role":"user","content":"Plan: z\\nTask: T-999"}}\n'
+  usage_line s3 claude/RUN-20261018-01-report 2026-10-18T01:14:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-3.jsonl"
+{ # A tool result with a Task line is not the brief.
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"Task: T-999"},{"type":"text","text":"Task: T-999"}]}}\n'
+  usage_line s4 claude/RUN-20261018-01-report 2026-10-18T01:15:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-4.jsonl"
+TOKEN_USAGE_ROOT="$tokens" TOKEN_USAGE_PROJECTS_DIR="$work/projects-routine" python3 -I scripts/token-usage.py report \
+  --since 2026-10-18T00:00:00Z > "$work/tokens-routine.out"
+expect "token-usage: a brief after an injected [SCHEDULED TASK message counts for its task" 1 \
+  "$(grep -c '^| T-031 | M | 2k | 2k | 1.2x | 2 |' "$work/tokens-routine.out")"
+expect "token-usage: a later user message or a tool result naming a task is not the brief" "0 1" \
+  "$(grep -c '^| T-999 ' "$work/tokens-routine.out") $(grep -c '^| Chung (ngoài task) | - | - | 2k | - | 2 |' "$work/tokens-routine.out")"
 expect "token-usage: no transcripts is not a failure" 0 \
   "$(TOKEN_USAGE_ROOT="$tokens" TOKEN_USAGE_PROJECTS_DIR="$work/none" python3 -I scripts/token-usage.py report > /dev/null; echo $?)"
 expect "token-usage: estimate falls back to the starting value" 1 \
