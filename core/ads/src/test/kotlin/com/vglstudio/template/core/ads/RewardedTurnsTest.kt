@@ -41,7 +41,7 @@ class RewardedTurnsTest {
 
         request()
 
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
         assertTrue(port.shows.isEmpty())
         assertTrue(port.opportunities.isEmpty())
     }
@@ -56,8 +56,8 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted })
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.showAgains)
     }
 
@@ -84,7 +84,7 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted })
+        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
         assertEquals(listOf("rw_get_item"), port.showAgains)
     }
 
@@ -94,7 +94,7 @@ class RewardedTurnsTest {
         // The dialog opened while the key was on; it is off when "Watch ad" is tapped (L-061).
         port.enabled["rw_get_item"] = false
         request()
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
         assertTrue(port.shows.isEmpty())
 
         // Control: on, the ad is shown.
@@ -112,7 +112,10 @@ class RewardedTurnsTest {
         request()
         request(rwAllow)
 
-        assertEquals(listOf(RewardedOutcome.Granted, RewardedOutcome.Granted), outcomes)
+        assertEquals(
+            listOf(RewardedOutcome.Granted(byAd = false), RewardedOutcome.Granted(byAd = false)),
+            outcomes,
+        )
         assertTrue(port.opportunities.isEmpty())
         assertTrue(port.shows.isEmpty())
         assertTrue(port.loads.isEmpty())
@@ -130,11 +133,65 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.rewards)
 
         port.fireDismissed()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
+    }
+
+    // PR #616 (issue #608): Granted says where it comes from: the reward of the SDK (byAd = true) or a placement let
+    // through with no ad, switched off or with the consent gate closed (byAd = false).
+
+    @Test
+    fun grantedSource_sdkReward_isByAd() = runTest {
+        port.ready["rw_get_item"] = true
+        request()
+        port.fireShowed()
+        assertEquals(listOf(RewardedOutcome.OnScreen), outcomes)
+
+        port.fireReward()
+
+        assertEquals(RewardedOutcome.Granted(byAd = true), outcomes.last())
+    }
+
+    @Test
+    fun grantedSource_switchedOff_isNotByAd() = runTest {
+        port.enabled["rw_get_item"] = false
+        port.ready["rw_get_item"] = true
+
+        request()
+
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
+        assertTrue(port.shows.isEmpty())
+        assertTrue(logger.entries.any { it.message == "Rewarded rw_get_item granted: switched off" })
+    }
+
+    @Test
+    fun grantedSource_consentClosed_isNotByAd() = runTest {
+        port.consentOpen = false
+        port.ready["rw_get_item"] = true
+
+        request()
+
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
+        assertTrue(port.shows.isEmpty())
+        assertTrue(logger.entries.any { it.message == "Rewarded rw_get_item granted: consent gate closed" })
+    }
+
+    @Test
+    fun grantedSource_adOnScreenClosedBeforeReward_thenSwitchedOff_isNotByAd() = runTest {
+        // An ad covered the screen and closed before the reward (R-04); the next grant, switched off, has no ad.
+        port.ready["rw_get_item"] = true
+        request()
+        port.fireShowed()
+        port.fireDismissed()
+        assertEquals(listOf(RewardedOutcome.OnScreen), outcomes)
+        port.enabled["rw_get_item"] = false
+
+        request()
+
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = false)), outcomes)
     }
 
     @Test
@@ -267,7 +324,7 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
         port.fireDismissed()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), first)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), first)
         assertEquals(listOf(RewardedOutcome.NoAd(network = false, granted = false)), second)
         assertEquals(1, port.presenceLowered)
     }
@@ -408,7 +465,7 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
         port.fireDismissed()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), got)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), got)
     }
 
     @Test
@@ -435,7 +492,7 @@ class RewardedTurnsTest {
         port.fireShowed()
         port.fireReward()
 
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
     }
 
     @Test
@@ -460,7 +517,7 @@ class RewardedTurnsTest {
         port.fireReward()
         port.fireReward()
 
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.rewards)
     }
 
@@ -565,7 +622,7 @@ class RewardedTurnsTest {
 
         port.fireReward()
         assertEquals(listOf(RewardedOutcome.OnScreen), a)
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), b)
     }
 
     @Test
@@ -740,7 +797,7 @@ class RewardedTurnsTest {
         first.complete(false)
         runCurrent()
 
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
         assertEquals(1, port.switchGates.size)
         assertTrue(port.opportunities.isEmpty())
         assertTrue(port.shows.isEmpty())
@@ -770,7 +827,7 @@ class RewardedTurnsTest {
         )
         port.fireShowed()
         port.fireReward()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
     }
 
     @Test
@@ -823,7 +880,7 @@ class RewardedTurnsTest {
         assertEquals(2, port.switchGates.size)
         port.fireReward()
         assertTrue(a.isEmpty())
-        assertEquals(listOf(RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = true)), b)
     }
 
     @Test
@@ -957,7 +1014,7 @@ class RewardedTurnsTest {
         assertTrue(port.showAgains.isEmpty())
         port.fireShowed()
         port.fireReward()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), c)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), c)
 
         // Control (L-055): the taps of the timed-out decision get nothing more.
         assertEquals(listOf(RewardedOutcome.NoAd(network = false, granted = false)), a)
@@ -1032,14 +1089,14 @@ class RewardedTurnsTest {
         port.ready["rw_get_item"] = true
 
         request()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.rewards)
 
         // Callbacks the SDK repeats later change nothing.
         port.fireShowed()
         port.fireReward()
         port.fireDismissed()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item"), port.rewards)
     }
 
@@ -1059,7 +1116,7 @@ class RewardedTurnsTest {
 
         // Like a turn the SDK reports later: every caller's dialog closes, the latest caller is rewarded.
         assertEquals(listOf(RewardedOutcome.OnScreen), a)
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), b)
         assertEquals(listOf("rw_get_item"), port.rewards)
         assertEquals(listOf("rw_get_item"), port.showAgains)
 
@@ -1073,7 +1130,7 @@ class RewardedTurnsTest {
         runCurrent()
         next.complete(true)
         runCurrent()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
     }
 
     @Test
@@ -1084,7 +1141,7 @@ class RewardedTurnsTest {
         port.ready["rw_get_item"] = true
 
         request()
-        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted })
+        assertEquals(1, outcomes.count { it == RewardedOutcome.Granted(byAd = true) })
         assertEquals(listOf("rw_get_item"), port.rewards)
 
         port.syncShowedReward = false
@@ -1106,7 +1163,7 @@ class RewardedTurnsTest {
         gate.complete(true)
         runCurrent()
 
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(listOf("rw_get_item", "rw_get_item"), port.showAgains)
         // R-06 is kept: every tap that joined is still `busy`.
         assertEquals(listOf("shown", "busy", "busy"), port.opportunities.map { it.second })
@@ -1131,7 +1188,7 @@ class RewardedTurnsTest {
         runCurrent()
 
         assertEquals(listOf(RewardedOutcome.OnScreen), a)
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), b)
     }
 
     @Test
@@ -1151,7 +1208,7 @@ class RewardedTurnsTest {
         gate.complete(true)
         runCurrent()
 
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), a)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), a)
         assertEquals(listOf(RewardedOutcome.OnScreen), b)
     }
 
@@ -1167,7 +1224,7 @@ class RewardedTurnsTest {
 
         port.fireReward()
         assertEquals(
-            listOf(RewardedOutcome.OnScreen, RewardedOutcome.OnScreen, RewardedOutcome.Granted),
+            listOf(RewardedOutcome.OnScreen, RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)),
             outcomes,
         )
         assertEquals(listOf("rw_get_item"), port.showAgains)
@@ -1189,7 +1246,7 @@ class RewardedTurnsTest {
 
         port.fireReward()
         assertEquals(listOf(RewardedOutcome.OnScreen), a)
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), b)
     }
 
     @Test
@@ -1208,7 +1265,7 @@ class RewardedTurnsTest {
         runCurrent()
 
         assertEquals(listOf(RewardedOutcome.NoAd(network = false, granted = false)), a)
-        assertEquals(listOf(RewardedOutcome.Granted), b)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), b)
         assertTrue(port.opportunities.isEmpty())
         assertTrue(port.loads.isEmpty())
         assertTrue(port.shows.isEmpty())
@@ -1233,7 +1290,10 @@ class RewardedTurnsTest {
         port.consentOpen = true
         request(rwExport)
         // The timeout counted no try: this is the first try of allow_after_2.
-        assertEquals(listOf(RewardedOutcome.Granted, RewardedOutcome.NoAd(network = false, granted = false)), outcomes)
+        assertEquals(
+            listOf(RewardedOutcome.Granted(byAd = false), RewardedOutcome.NoAd(network = false, granted = false)),
+            outcomes,
+        )
     }
 
     @Test
@@ -1261,7 +1321,7 @@ class RewardedTurnsTest {
         advanceTimeBy(5_001)
         runCurrent()
 
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
         assertTrue(port.opportunities.isEmpty())
     }
 
