@@ -22,6 +22,10 @@ ticket: line. A file that breaks a rule is a file error: check exits 1, run reco
 
 Selectors (one keyword, optional filters; several selectors separated by " | " match any of them):
   id=<testTag>  idp=<testTag prefix>  desc=<content-desc>  text=<text>  str=<name in res/values/strings.xml>
+  named=<name in NAMED_SELECTORS>  a label that third-party UI draws in the device language, such as
+  named=ad_continue for the "Continue to app" button of the test app open ad; matches text or content-desc equal
+  to any label of the list after both are normalized (NFC, outer spaces stripped, case folded), never a text that
+  only contains a label (add a language there)
   A value may be quoted ("Hands in Pockets"): the quotes keep its spaces, a number after them is the seconds or count.
   An unquoted text= or desc= on a line that ends in a number is ambiguous, even one word: quote it (desc="Back" 10).
   filters: in=<testTag> (inside that element), index=<n> (nth match, from 1), selected=true, clickable=true,
@@ -95,6 +99,7 @@ import signal
 import subprocess
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -106,6 +111,22 @@ MARKER_TAG = "VGL.Session"
 DEFAULT_TIMEOUT, MAX_TIMEOUT = 180, 300
 # Some WebViews of the consent form (Xiaomi HyperOS) label the buttons only in content-desc (L-122).
 CONSENT_DECLINE = "text=Do not consent | text=Không đồng ý | desc=Do not consent | desc=Không đồng ý"
+# Labels that UI outside the app (an ad SDK) draws in the language of the device, not of the app, so `fresh` setting
+# the app language to en does not fix them. named=<key> matches text or content-desc equal to any label of the key,
+# both sides passed through normalized_label (Unicode form, outer spaces and case do not matter; a longer text that
+# only contains a label does not match). Add a language by adding its label here, as read from a uiautomator dump of
+# a device in that language (docs/ops/test-sessions.md, section 5).
+NAMED_SELECTORS = {
+    # The button that closes the AdMob test app open ad (issue #580).
+    "ad_continue": ("Continue to app", "Tiếp tục đến ứng dụng"),
+}
+
+
+def normalized_label(value):
+    return unicodedata.normalize("NFC", value).strip().casefold()
+
+
+NAMED_LABELS = {key: {normalized_label(label) for label in labels} for key, labels in NAMED_SELECTORS.items()}
 FIRST_SCREENS = os.environ.get("DEVICE_SCENARIO_FIRST_SCREENS", "id=app_root")
 # MainActivity calls ads.gatherConsent() asynchronously, so the form may show a few seconds after the app root.
 CONSENT_GRACE = float(os.environ.get("DEVICE_SCENARIO_CONSENT_GRACE", "8"))
@@ -124,7 +145,7 @@ RESULT_PASSED, RESULT_FAILED, RESULT_ENV = "đạt", "lỗi", "bỏ qua (môi tr
 RESULT_TIME, RESULT_SYNTAX = "bỏ qua (hết thời gian)", "lỗi tệp"
 RETRY = "chạy lại"  # not a result in the log: the first run of a file whose app the system killed
 EVIDENCE_SHOT = 10  # seconds keep_evidence may take for fail.png
-SELECTOR = re.compile(r'^(id|idp|desc|text|str)=("[^"]*"|.+?)((?:\s+(?:in|index|selected|clickable|enabled)=\S+)*)\s*$')
+SELECTOR = re.compile(r'^(id|idp|desc|text|str|named)=("[^"]*"|.+?)((?:\s+(?:in|index|selected|clickable|enabled)=\S+)*)\s*$')
 QUOTED = re.compile(r'"[^"]*"')
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.txt")
 TICKET_NAME = re.compile(r"(T-\d+)-")
@@ -184,8 +205,8 @@ def parse_selector(text):
     for part in re.split(r"\s+\|\s+", text.strip()):
         match = SELECTOR.match(part)
         if not match:
-            raise ValueError(f"bộ chọn '{part}' sai cú pháp (id=, idp=, desc=, text= hay str=, rồi in=, index=, "
-                             "selected=true, clickable=true, enabled=true)")
+            raise ValueError(f"bộ chọn '{part}' sai cú pháp (id=, idp=, desc=, text=, str= hay named=, rồi in=, "
+                             "index=, selected=true, clickable=true, enabled=true)")
         filters = dict(FILTER.findall(match.group(3)))
         if "index" in filters and not (filters["index"].isdigit() and int(filters["index"]) >= 1):
             raise ValueError(f"index={filters['index']} phải là số từ 1")
@@ -194,6 +215,9 @@ def parse_selector(text):
                 raise ValueError(f"{key}= chỉ nhận true")
         value = match.group(2)
         value = value[1:-1] if QUOTED.fullmatch(value) else value.strip()
+        if match.group(1) == "named" and value not in NAMED_SELECTORS:
+            raise ValueError(f"named={value} không có trong NAMED_SELECTORS của scripts/device-scenario.py "
+                             f"(có: {', '.join(sorted(NAMED_SELECTORS))})")
         alternatives.append({"kind": match.group(1), "value": value, "filters": filters})
     return alternatives
 
@@ -426,6 +450,10 @@ class Screen:
             ok = node.get("content-desc", "") == value
         elif kind == "text":
             ok = node.get("text", "") == value
+        elif kind == "named":
+            ok = any(
+                normalized_label(node.get(attribute, "")) in NAMED_LABELS[value] for attribute in ("text", "content-desc")
+            )
         else:
             ok = self.string_matches(value, node)
         if ok and filters.get("selected") == "true":
