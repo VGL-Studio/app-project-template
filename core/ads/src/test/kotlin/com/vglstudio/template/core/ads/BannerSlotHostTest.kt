@@ -78,6 +78,9 @@ class BannerSlotHostTest {
     private var fits by mutableStateOf(true)
     private var heightDp by mutableStateOf(HEIGHT_DP)
 
+    /** Whether the first slot of [setHost] keeps its space after a failure (from-app #607); the second never does. */
+    private var keepSpaceWhenEmpty by mutableStateOf(false)
+
     /** A second slot of the same placement under [SLOT_2], drawn below the first one when [setHost] asks for it. */
     private val secondViews = FakeBannerAdViews()
     private var secondKind by mutableStateOf(BannerSizeKind.ANCHORED)
@@ -112,6 +115,7 @@ class BannerSlotHostTest {
                         onAdAvailabilityChange = { availability += it },
                         kind = kind,
                         fits = fits,
+                        keepSpaceWhenEmpty = keepSpaceWhenEmpty,
                     )
                     if (withSecond && secondShown) {
                         BannerSlotHost(
@@ -607,6 +611,119 @@ class BannerSlotHostTest {
         assertEquals(2, views.createdCount)
         assertEquals(1, views.last.sendCount)
         assertSlotHeight(MREC_HEIGHT_DP)
+    }
+
+    @Test
+    fun mrec_keepSpaceWhenEmpty_failedBeforeAd_keeps250_retries_loads() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        secondKind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setTimedHost(withSecond = true)
+        val start = composeRule.mainClock.currentTime
+        val view = views.last
+
+        timedUpdate {
+            view.emitFailed(3)
+            secondViews.last.emitFailed(3)
+        }
+        // From-app #607: the slot that keeps its space keeps the 250 dp it held while loading.
+        assertSlotHeight(MREC_HEIGHT_DP)
+        adsIn(SLOT).assertCountEquals(1)
+        assertEquals(0, view.destroyCount)
+        // Control: the same MREC without keepSpaceWhenEmpty collapses to 0 (B-08).
+        assertSlotHeight(SLOT_2, 0)
+
+        // B-02: it still retries 2 s later, in the same frame.
+        advanceTo(start + 2_000)
+        assertEquals(2, view.sendCount)
+        assertSlotHeight(MREC_HEIGHT_DP)
+
+        timedUpdate { view.emitLoaded() }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        adsIn(SLOT).assertCountEquals(1)
+    }
+
+    @Test
+    fun mrec_keepSpaceWhenEmpty_failedThenSwitchedOff_collapsesTo0() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setTimedHost()
+        val first = views.last
+        timedUpdate { first.emitFailed(3) }
+        assertSlotHeight(MREC_HEIGHT_DP)
+
+        // `is_show_<code>` turned off while the screen is open: no frame, no space, the view destroyed.
+        timedUpdate { enabled = false }
+        // With the clock stopped, a value written from the test is composed one frame later.
+        frame()
+        assertSlotHeight(0)
+        assertEquals(1, first.destroyCount)
+        assertAdShown(false)
+
+        // Control: switched on again, a new frame at 250 dp sends its first load.
+        timedUpdate { enabled = true }
+        frame()
+        assertEquals(2, views.createdCount)
+        assertEquals(1, views.last.sendCount)
+        assertSlotHeight(MREC_HEIGHT_DP)
+    }
+
+    @Test
+    fun mrec_keepSpaceWhenEmpty_failedThenRevoked_collapsesTo0() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setTimedHost()
+        val first = views.last
+        timedUpdate { first.emitFailed(3) }
+        assertSlotHeight(MREC_HEIGHT_DP)
+
+        // Consent withdrawn before any ad: the space is given back while the screen is open.
+        timedUpdate { gateOpen = false }
+        frame()
+        assertSlotHeight(0)
+        assertEquals(1, first.destroyCount)
+
+        // Control: consent given again, a new frame at 250 dp.
+        timedUpdate { gateOpen = true }
+        frame()
+        assertEquals(2, views.createdCount)
+        assertSlotHeight(MREC_HEIGHT_DP)
+    }
+
+    @Test
+    fun mrec_keepSpaceWhenEmpty_adThenRevoked_keeps250() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setHost()
+        update { views.last.emitLoaded() }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        assertAdShown(true)
+
+        // B-06: consent withdrawn after an ad keeps the frame at its height, the ad hidden.
+        update { gateOpen = false }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        assertAdShown(false)
+        assertEquals(0, views.last.destroyCount)
+    }
+
+    @Test
+    fun mrec_keepSpaceWhenEmpty_switchedOffWhileAdShows_collapsesTo0() {
+        kind = BannerSizeKind.MEDIUM_RECTANGLE
+        heightDp = MREC_HEIGHT_DP
+        keepSpaceWhenEmpty = true
+        setHost()
+        update { views.last.emitLoaded() }
+        assertSlotHeight(MREC_HEIGHT_DP)
+        assertAdShown(true)
+
+        update { enabled = false }
+        assertSlotHeight(0)
+        assertAdShown(false)
+        assertEquals(1, views.last.destroyCount)
     }
 
     @Test

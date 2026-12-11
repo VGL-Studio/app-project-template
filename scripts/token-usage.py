@@ -60,6 +60,9 @@ TASK_BRANCH = re.compile(r"^claude/(?:fix-)?(T-\d+)(?:-|$)")
 # A subagent brief names its task on a line of its own (auto-run.md, L-071): the subagent runs in the task worktree by
 # path, so its transcript still carries the report branch of the main session.
 BRIEF_TASK = re.compile(r"^Task: (T-\d+)\s*$", re.M)
+# In a session opened by a routine, the environment injects a user message starting with this prefix before the
+# brief of every subagent; the brief is the first user message without it.
+INJECTED_PREFIX = "[SCHEDULED TASK"
 # While a subagent worktree holds the task branch, the main checkout is on a detached HEAD, so the main session's
 # own requests for the task carry no task branch. It runs `scripts/token-usage.py mark T-NNN` at the start of the
 # task and `mark chung` at its end; the command, read back from its transcript, is the mark (L-083 of camera-pose).
@@ -177,6 +180,13 @@ def message_text(message):
     return ""
 
 
+def is_tool_result(message):
+    """A user message carrying a tool result is never a brief."""
+    content = message.get("content") if isinstance(message, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(part, dict) and part.get("type") == "tool_result" for part in content)
+
+
 def marks_of(entry):
     """The `mark` commands of one assistant line of a main session transcript."""
     found = []
@@ -219,9 +229,10 @@ def requests(files, since, until):
                         entry = json.loads(line)
                     except json.JSONDecodeError:
                         entry = {}
-                    if entry.get("type") == "user":
+                    text = message_text(entry.get("message")) if entry.get("type") == "user" else ""
+                    if entry.get("type") == "user" and not text.lstrip().startswith(INJECTED_PREFIX):
                         first_user = False
-                        match = BRIEF_TASK.search(message_text(entry.get("message")))
+                        match = None if is_tool_result(entry.get("message")) else BRIEF_TASK.search(text)
                         brief_task = f"claude/{match.group(1)}" if match else None
                 if "subagents" not in path.parts and "token-usage.py mark" in line:
                     try:
