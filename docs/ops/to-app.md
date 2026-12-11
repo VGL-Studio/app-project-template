@@ -33,7 +33,7 @@ package=<tên gói của app>
 hold=<đường dẫn như trong dự án mẫu> <commit của dự án mẫu>
 ```
 
-- `new-app.sh` ghi `base=` và `package=` cho app mới.
+- `new-app.sh` ghi `base=` và `package=` cho app mới. App đổi tên gói sau đó thì đổi `package=` theo mục 8.
 - App tạo trước ADR-0030: tạo tay trong PR đồng bộ đầu tiên. `base=` là commit ghi trong commit đầu tiên của app ("Khởi tạo ... từ dự án mẫu (<commit>)"). Commit đó nằm trên một nhánh đã merge kiểu squash thì script tự tìm commit của nhánh chính có cùng nội dung.
 - `hold=`: phần app tạm giữ ở mốc cũ, mỗi dòng một đường dẫn (ví dụ `hold=core/ads <commit>`). Đợt thường bỏ qua phần đó. `--take <đường dẫn>` đưa nó lên đúng mốc `base=` rồi xóa dòng.
 
@@ -81,6 +81,7 @@ Lấy bản mẫu thì các giá trị này về giá trị của mẫu. Đặt 
 | Camera sau của emulator trong `device-session`, `emulator-options` | `.github/workflows/device-session.yml` (bước Kịch bản chuẩn trên emulator), câu về camera ở `docs/ops/test-sessions.md` mục 4 | `-camera-back none`; camera-pose dùng `-camera-back emulated` (kịch bản camera chạy trên CI) |
 | Bí mật Remote Config staging cho kiểm tra thiết lập (`REMOTE_CONFIG_CREDENTIALS: ${{ secrets.STAGING_REMOTE_CONFIG_CREDENTIALS }}` ở bước kiểm tra thiết lập) | `.github/workflows/env-canary.yml`, `.github/workflows/start-run.yml`, `docs/ops/staging-and-runs.md` mục 1 | Không có; camera-pose dùng cho `scripts/setup-check-app.sh` |
 | Thời hạn của job có kiểm tra thiết lập, `timeout-minutes` | `.github/workflows/env-canary.yml` (job `setup-check`), `.github/workflows/start-run.yml` (job `check`) | 5 phút ở `env-canary`, 30 phút ở `start-run` (gồm tới 20 phút chờ `main-guard` khi tự chạy); camera-pose dùng 15 và 10 (kiểm catalog tư thế): giữ phần tùy biến của app khi đồng bộ, cùng trigger `push`, job `pick` và tên job `fire` mới của `start-run.yml` |
+| `STAGING_APPLICATION_ID`, khi `applicationId` của app khác `package=` của `docs/template-sync.txt`: đặt `<applicationId>.staging` | `.github/workflows/staging.yml` (khối `env`), package của app Android staging ở `docs/ops/staging-and-runs.md` mục 1.1 | Tên gói của mẫu cộng `.staging`; script đồng bộ đổi thành `<package=>.staging`. App có `applicationId` bằng `package=` không cần đặt lại (mục 8) |
 | Ô của bảng khả năng theo kết quả thử của app (ví dụ `workflow-push` sau khi `scripts/push-probe.sh` qua hai phiên liền), cùng ngày và lần chạy ở cột Ghi chú | `docs/ops/session-capabilities.md` | `thử` ở cả ba cách mở; app tự điền |
 
 Thấy thêm giá trị như vậy thì thêm vào bảng này qua issue `from-app`.
@@ -107,3 +108,41 @@ Kiểm tra, test và cấu hình riêng của app không đặt trong file của
 - Tài liệu lấy từ dự án mẫu dẫn số bài học của dự án mẫu (`L-0NN`), khác số trong sổ bài học của app. Tra ở `docs/lessons.md` của repo dự án mẫu.
 - Bảng ở mục 2 khớp với `NEVER_SYNCED` và `TEMPLATE_OWNED` trong `scripts/template-sync.sh`. Đổi một chỗ thì đổi cả hai.
 - `SETUP_VERSION` của `scripts/cloud-setup.sh`: đợt đồng bộ có đổi file này, kể cả khi không xung đột, mà app đã từng tăng số riêng, thì đặt số bằng số lớn nhất app từng dùng cộng một, rồi dán lại script (`docs/ops/staging-and-runs.md`, mục 2.1). Hai bên cùng tăng lên một số với nội dung khác thì git gộp êm, số không đổi, và `cloud-env-check.sh` không báo phải dán lại.
+
+## 8. Đổi tên gói sau khi tạo app
+
+`scripts/new-app.sh` dùng một tên cho `applicationId`, gói Kotlin, `namespace` và `package=` của `docs/template-sync.txt`. Tên trên Google Play cần khác tên đó thì đổi theo mục này, trước bản phát hành đầu tiên: phát hành rồi thì `applicationId` không đổi được.
+
+### 8.1. Bốn chỗ đổi cùng một đợt
+
+| Chỗ | File |
+| --- | --- |
+| `applicationId` | `app/build.gradle.kts` |
+| Gói Kotlin và `namespace` | `namespace` trong `build.gradle.kts` của mọi module, thư mục nguồn theo đường dẫn gói (`src/*/kotlin/<gói>/`), dòng `package` và `import` của mọi tệp `.kt`, tệp văn bản khác nhắc tên gói |
+| `package=` | `docs/template-sync.txt` |
+| `STAGING_APPLICATION_ID` | `.github/workflows/staging.yml`, cùng `package_name` trong `app/src/staging/google-services.json` giả và package của app Android staging ở `docs/ops/staging-and-runs.md` mục 1.1 |
+
+Đổi cả bốn trong một PR; không gói được trong một PR thì dùng các PR liền nhau, không có đợt đồng bộ nào ở giữa. Lý do:
+
+- `template-sync.sh` dựng dự án mẫu theo `package=`: đổi tên gói của mẫu thành `package=` trong mọi tệp văn bản ngoài `docs/adr/`, và chuyển thư mục nguồn sang đường dẫn của `package=`. Gói Kotlin khác `package=` thì tệp mới của mẫu vào app dưới gói của `package=`, khác gói Kotlin của app.
+- `applicationId` khác `package=` thì phía mẫu của `staging.yml` mang `<package=>.staging`, tức tên cũ. Đợt đồng bộ mà mẫu sửa gần dòng `STAGING_APPLICATION_ID` sẽ xung đột. Cách gộp "lấy bản mẫu" (mục 2) trả về tên cũ. Bước phát staging khi đó tìm app cũ trong `google-services.json`: báo lỗi nếu project staging không còn app đó, hay dùng app id của app cũ khi tải lên.
+
+`applicationId` cố ý khác gói Kotlin lâu dài thì đặt `package=` bằng gói Kotlin, và sau mỗi đợt đồng bộ (mục 6) đặt lại `STAGING_APPLICATION_ID` cùng `package_name` của tệp giả `app/src/staging/google-services.json`, cả hai giữ là `<applicationId>.staging`.
+
+Thay đổi chạm `.github/` phải làm bằng plan rủi ro cao đã được duyệt chéo của app (`CLAUDE.md`, mục Không được làm). ADR giữ nguyên văn, như `new-app.sh` làm.
+
+Đổi tên gói là ngoại lệ có chủ đích của quy tắc "không sửa" tệp giả `app/src/staging/google-services.json` (`CLAUDE.md`, mục Lệnh) và của phần "app không sửa" ở mục 2 (`scripts/tests/run.sh`, `scripts/tests/playbook/*.log`, `docs/ops/`, module core): chỉ thay tên gói như `new-app.sh` làm, không sửa gì khác trong tệp giả và trong phần của mẫu. Đợt đồng bộ dựng mẫu theo `package=` mới, nên các chỗ này không xung đột.
+
+### 8.2. Các bước
+
+1. **Firebase staging** (người làm). Thêm app Android `<applicationId mới>.staging` vào project Firebase staging, tải lại `google-services.json`, cập nhật bí mật `STAGING_GOOGLE_SERVICES_JSON` (`docs/ops/staging-and-runs.md`, mục 1.1 và 1.3). Tệp tải về có mọi app Android của project, nên bước phát staging của tên cũ vẫn chạy tới khi PR đổi tên merge. Cấu hình production theo tên mới (app Android trong project Firebase production, thư mục `~/.vgl-release/<applicationId>/`) cũng do người làm, theo `docs/ops/release.md` mục 1.2 và 2.2; AI không chạm (ADR-0049).
+2. **Chọn lúc.** Không có đợt đồng bộ đang dở (nhánh `template-sync/...` chưa merge) hay phiên tự chạy đang chạy. Không còn PR hay nhánh task đang mở: merge hay đóng trước. Plan chưa làm thì viết lại đường dẫn sau khi đổi, vì mục 3.2 của plan ghi đường dẫn theo gói. Không chạy đợt đồng bộ nào tới khi bước 4 xong.
+3. **Đổi bốn chỗ** ở mục 8.1 trong một PR, hay các PR liền nhau như mục 8.1. Đổi tên gói giống `new-app.sh`: chuyển thư mục nguồn, thay tên gói cả dạng dấu chấm lẫn dạng dấu gạch chéo, trừ `docs/adr/`.
+4. **Kiểm** trước khi merge:
+   - `git grep -nF -e '<tên gói cũ>' -e '<tên gói cũ, dạng a/b/c>' -- ':!docs/adr'` chỉ còn chỗ cố ý giữ (ví dụ sổ bài học, plan đã xong);
+   - `scripts/check.sh`: build cả bản staging, mà plugin Google Services dừng build khi `google-services.json` giả không có app khớp `<applicationId>.staging` (lỗi `No matching client found for package name`, PB-07 của `docs/ops/failure-playbook.md`);
+   - `scripts/tests/run.sh`.
+5. **Kiểm sau merge:**
+   - chạy tay `env-canary` với `setup_only`: `scripts/setup-check.sh --staging` đọc `applicationId` từ `app/build.gradle.kts` và báo lỗi khi bí mật `STAGING_GOOGLE_SERVICES_JSON` không có app `<applicationId>.staging`;
+   - chạy `staging`, xem bản build nằm ở app mới trên App Distribution.
+6. **Đợt đồng bộ sau** chạy như mục 4. `template-sync.sh` không có chế độ chạy thử, nhưng nhánh nó tạo chỉ nằm trên máy: trước khi đẩy, `git grep -nF -e '<tên gói cũ>' -e '<tên gói cũ, dạng a/b/c>' -- ':!docs/adr'` trên nhánh đó không thêm chỗ nào ngoài bước 4.

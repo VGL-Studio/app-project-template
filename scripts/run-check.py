@@ -43,6 +43,14 @@ documents behind it, the mistakes that stopped or slowed earlier sessions:
      RUN_CHECK_BASE (tests) or origin/main; the caller runs `git fetch origin` first.
   12. A list whose status is cancelled (never run, not used any more) is refused before any other check, with or
      without --batch, so nobody approves it again.
+  13. Tasks skipped if a task stops: for each task, the tasks of the list that depend on it directly or through other
+     tasks of the list, printed as "BỎ QUA NẾU DỪNG" lines before the errors and warnings (also when the list has
+     errors, so the start of a session sees them); the tasks nothing depends on share one line. A task with at least
+     BIG_RADIUS such tasks is marked; one that stands after a task with fewer is a warning, since a stop there should
+     show early in the session (docs/CLAUDE.md, Khi lập danh sách chạy). BIG_RADIUS is the only source of the
+     threshold; docs/auto-run.md points here. A task listed twice counts once, at its first row. A task whose plan
+     is missing still passes on the depends_on of its ticket; a task whose ticket is missing has no known
+     dependencies, so a task that depends on an earlier task only through it is not counted for that earlier task.
 RUN_CHECK_ROOT overrides the repository root (tests). RUN_CHECK_OPEN_WITH overrides `open_with` (a session opened
 another way than the list says). Messages are in Vietnamese for the team.
 """
@@ -57,6 +65,10 @@ from pathlib import Path
 ROOT = Path(os.environ.get("RUN_CHECK_ROOT", Path(__file__).resolve().parent.parent))
 DOCS = ROOT / "docs"
 MERGED = {"on-staging", "accepted", "released"}
+# A task that at least this many tasks of the list depend on (directly or not) is run first, tried on the real CI
+# before approval, and waited for when an infrastructure failure outlasts its retry schedule (docs/auto-run.md).
+# A guess from one app's lists, where foundation tasks had 13 and 27 dependents; tune it here only.
+BIG_RADIUS = 5
 # App shell code that test-first exceptions often leave without a JVM test; bugs there show only after the merge, in
 # the ui-test job of main-guard.yml (L-045, ADR-0043).
 SHELL_CODE = re.compile(r"AppNavHost|MainActivity|navigation/")
@@ -153,6 +165,34 @@ def depends_closure(ticket, depends):
             seen.add(current)
             stack.extend(depends.get(current, []))
     return seen
+
+
+def skip_counts(in_list, depends):
+    """Info lines and warnings of rule 13: the tasks skipped if each task of the list stops."""
+    # A task listed twice counts once, at its first row.
+    tasks = list(dict.fromkeys(in_list))
+    row_of = {t: in_list.index(t) + 1 for t in tasks}
+    # In a dependency cycle a task reaches itself through the others; it is not one of its own skipped tasks.
+    dependents = {t: [u for u in tasks if u != t and t in depends_closure(u, depends)] for t in tasks}
+    info, warnings = [], []
+    for ticket in tasks:
+        skipped = dependents[ticket]
+        if skipped:
+            mark = f", từ ngưỡng {BIG_RADIUS}" if len(skipped) >= BIG_RADIUS else ""
+            info.append(f"{ticket} (thứ tự {row_of[ticket]}): {len(skipped)} task{mark} ({', '.join(skipped)})")
+    alone = [t for t in tasks if not dependents[t]]
+    if alone:
+        info.append(f"0 task: {', '.join(alone)}")
+    for index, ticket in enumerate(tasks):
+        count = len(dependents[ticket])
+        if count < BIG_RADIUS:
+            continue
+        before = next((t for t in tasks[:index] if len(dependents[t]) < BIG_RADIUS), None)
+        if before:
+            warnings.append(f"{ticket} dừng thì {count} task bị bỏ qua, mà đứng sau {before} "
+                            f"({len(dependents[before])} task); xếp task có từ {BIG_RADIUS} task phụ thuộc lên đầu "
+                            "danh sách để lỗi của nó lộ ra sớm (docs/CLAUDE.md mục Khi lập danh sách chạy).")
+    return info, warnings
 
 
 ORDER_ID = r"T-\d+"
@@ -313,7 +353,8 @@ def batch_changes(base):
 
 
 def check(run_path, batch_files=None):
-    """Errors and warnings of the list. batch_files: the files the branch changes (--batch, rule 11), or None."""
+    """Errors, warnings and info lines (rule 13) of the list. batch_files: the files the branch changes (--batch,
+    rule 11), or None."""
     errors, warnings = [], []
     waived_files = set()
 
@@ -329,10 +370,10 @@ def check(run_path, batch_files=None):
 
     if front_matter(run_path.read_text()).get("status") == "cancelled":
         # A cancelled list is never run; checking it again invites approving it by mistake.
-        return ["danh sách đã cancelled (không chạy): không kiểm, không duyệt lại; cần chạy thì lập danh sách mới."], []
+        return ["danh sách đã cancelled (không chạy): không kiểm, không duyệt lại; cần chạy thì lập danh sách mới."], [], []
     rows = run_rows(run_path.read_text())
     if not rows:
-        return ["mục 1 không có dòng nào đúng mẫu (Thứ tự | Ticket | Feature | Plan | ...)."], []
+        return ["mục 1 không có dòng nào đúng mẫu (Thứ tự | Ticket | Feature | Plan | ...)."], [], []
     run_text = run_path.read_text()
     in_list = [ticket for ticket, _ in rows]
     run_fields = front_matter(run_text)
@@ -349,6 +390,11 @@ def check(run_path, batch_files=None):
         plan = DOCS / plan_ref
         if not plan_ref or not plan.is_file():
             errors.append(f"{ticket}: không tìm thấy plan '{plan_ref}'.")
+            # Rule 13 still follows the dependencies of its ticket, so the tasks behind it are counted.
+            ticket_path = ticket_file(ticket)
+            if ticket_path is not None:
+                fields = front_matter(ticket_path.read_text())
+                depends[ticket] = [t for t in ids(fields.get("depends_on")) if t.startswith("T-")]
             continue
         plan_text = plan.read_text()
         plan_fields = front_matter(plan_text)
@@ -493,7 +539,9 @@ def check(run_path, batch_files=None):
     independent = [t for t in in_list if not set(depends.get(t, [])) & set(in_list)]
     if len(in_list) > 1 and len(independent) == 1:
         warnings.append("danh sách chỉ có một chuỗi phụ thuộc: một task dừng thì các task sau bị bỏ qua (L-045).")
-    return errors, warnings
+    info, skip_warnings = skip_counts(in_list, depends)
+    warnings += skip_warnings
+    return errors, warnings, info
 
 
 def main(argv):
@@ -525,9 +573,11 @@ def main(argv):
                                     "thử lại.")
             else:
                 batch_warnings.append(f"(--batch) so với {base} ({detail}).")
-    errors, warnings = check(run, batch_files)
+    errors, warnings, info = check(run, batch_files)
     errors = batch_errors + errors
     warnings = batch_warnings + warnings
+    for message in info:
+        print(f"{name}: BỎ QUA NẾU DỪNG: {message}")
     for message in errors:
         print(f"{name}: LỖI: {message}")
     for message in warnings:
