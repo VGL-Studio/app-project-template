@@ -68,6 +68,40 @@ class BannerFrameTest {
         }
     }
 
+    @Test
+    fun slotHeight_keepSpaceWhenEmpty_table() {
+        val rows = listOf(
+            // From-app #607: a slot that keeps its space keeps the frame height after a failure before its first ad.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 250,
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = false) to 250,
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = true) to 250,
+            HeightRow(BannerFrame.KEPT_EMPTY, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 250,
+            // Switched off remotely, no unit, or consent withdrawn before any ad: no frame, no space.
+            HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = true) to 0,
+            HeightRow(BannerFrame.NONE, BannerSizeKind.MEDIUM_RECTANGLE, failedBeforeAd = false) to 0,
+            HeightRow(BannerFrame.NONE, BannerSizeKind.ANCHORED, failedBeforeAd = true) to 0,
+            // The banner of a bottom bar never keeps an empty frame after a failure (D-04), whatever the parameter.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = true, inBottomBar = true) to 0,
+            // Control: a bottom bar banner loading its first ad keeps its height.
+            HeightRow(BannerFrame.ACTIVE, BannerSizeKind.ANCHORED, failedBeforeAd = false, inBottomBar = true) to 250,
+        )
+
+        rows.forEach { (row, expected) ->
+            assertEquals(
+                "$row",
+                expected,
+                bannerSlotHeightDp(
+                    row.frame,
+                    row.kind,
+                    250,
+                    row.failedBeforeAd,
+                    row.inBottomBar,
+                    keepSpaceWhenEmpty = true,
+                ),
+            )
+        }
+    }
+
     private data class HeightRow(
         val frame: BannerFrame,
         val kind: BannerSizeKind,

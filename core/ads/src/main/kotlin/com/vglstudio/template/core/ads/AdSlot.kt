@@ -57,9 +57,14 @@ val LocalAdsController = staticCompositionLocalOf<AdsController?> { null }
  *   [IllegalArgumentException]. The size comes from [bannerAdSize].
  * - [AdFormat.BANNER_MREC]: a 300 x 250 dp banner centred in the content of the screen, loaded again by :core:ads at
  *   the interval of `time_reload_banner_mrec` (60 s by default; 0 keeps the banner; B-08). Its frame keeps 250 dp while it loads and takes no space when a load fails before it had any ad (it still
- *   retries); in a place narrower than 300 dp it is not shown at all.
+ *   retries), unless [keepSpaceWhenEmpty]; in a place narrower than 300 dp it is not shown at all.
  * - It takes no space until ads are allowed (consent given, placement switched on remotely, a unit id; B-01, B-04).
  *   The height is reserved before the ad loads, so the screen does not jump when it appears.
+ * - [keepSpaceWhenEmpty] (from-app #607, like [NativeAdSlot]): a failure before the first ad (no ad to show) keeps
+ *   the height reserved before the load, so the content does not move; the slot still retries. The space goes at
+ *   once when ads stop being allowed: placement switched off remotely, or consent withdrawn before any ad (after an
+ *   ad, consent withdrawn keeps the frame as below, B-06). A fixed or collapsible banner keeps its height after a
+ *   failure either way.
  * - Requests are sent only while the screen shows (resumed), no full-screen ad is drawn over the app (KB-27, B-07)
  *   and the consent gate allows them right then; a retry or reload due meanwhile is sent once when the screen shows
  *   again (B-05, AR-03). The banner is paused, not destroyed, while hidden or covered.
@@ -78,14 +83,16 @@ val LocalAdsController = staticCompositionLocalOf<AdsController?> { null }
  *   floating ads.
  */
 @Composable
-fun AdSlot(placement: AdPlacement, modifier: Modifier = Modifier) {
-    BannerSlot(placement, placement.format, modifier)
+fun AdSlot(placement: AdPlacement, modifier: Modifier = Modifier, keepSpaceWhenEmpty: Boolean = false) {
+    BannerSlot(placement, placement.format, modifier, keepSpaceWhenEmpty = keepSpaceWhenEmpty)
 }
 
 /**
  * The banner of [placement] drawn as [format] (the placement's own, or the banner layer of a bottom bar): unit, frame
  * and metrics of that format, reported under [placement] (D-05). [onAdAvailabilityChange] and [onHeight] (the height
  * the slot takes now, [BannerSlotHost]) let a bottom bar ([inBottomBar]) keep the banner's space.
+ * [keepSpaceWhenEmpty] keeps the frame's height after a failure before the first ad ([AdSlot]); a bottom bar never
+ * sets it (D-04).
  */
 @Composable
 private fun BannerSlot(
@@ -95,6 +102,7 @@ private fun BannerSlot(
     onAdAvailabilityChange: (Boolean) -> Unit = {},
     onHeight: (Dp) -> Unit = {},
     inBottomBar: Boolean = false,
+    keepSpaceWhenEmpty: Boolean = false,
 ) {
     val collapsible = bannerRequestIsCollapsible(format)
     val ads = LocalAdsController.current
@@ -222,6 +230,7 @@ private fun BannerSlot(
                 fits = bannerFitsWidth(kind, widthDp),
                 inBottomBar = inBottomBar,
                 onSlotHeight = onHeight,
+                keepSpaceWhenEmpty = keepSpaceWhenEmpty,
             )
         }
     }
@@ -238,6 +247,8 @@ private fun BannerSlot(
  * the banner of a bottom bar ([inBottomBar], D-04) that failed before its first ad takes no space until an ad loads.
  * A banner that does not [fits] its place has no frame: no ad view, no request, no space, one log line.
  * [onSlotHeight] gets the height the slot takes, at each change: a bottom bar keeps exactly that space for the content.
+ * [keepSpaceWhenEmpty] keeps the frame's height after a failure before the first ad (from-app #607); no frame still
+ * takes no space.
  */
 @Composable
 internal fun BannerSlotHost(
@@ -259,6 +270,7 @@ internal fun BannerSlotHost(
     fits: Boolean = true,
     inBottomBar: Boolean = false,
     onSlotHeight: (Dp) -> Unit = {},
+    keepSpaceWhenEmpty: Boolean = false,
 ) {
     var hadAd by remember { mutableStateOf(false) }
     var failedBeforeAd by remember { mutableStateOf(false) }
@@ -269,7 +281,7 @@ internal fun BannerSlotHost(
         LaunchedEffect(placementKey) { logger.info(TAG, "Banner $placementKey too narrow") }
     }
     val frame = if (fits) bannerFrame(gateOpen, enabled, unitId, hadAd) else BannerFrame.NONE
-    val slotHeightDp = bannerSlotHeightDp(frame, kind, heightDp, failedBeforeAd, inBottomBar)
+    val slotHeightDp = bannerSlotHeightDp(frame, kind, heightDp, failedBeforeAd, inBottomBar, keepSpaceWhenEmpty)
     LaunchedEffect(slotHeightDp) { currentOnSlotHeight(slotHeightDp.dp) }
     if (frame == BannerFrame.NONE) {
         // The space is given back and the ad view destroyed: a later frame starts with no ad and no failure.
