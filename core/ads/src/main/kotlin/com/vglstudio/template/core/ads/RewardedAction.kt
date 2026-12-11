@@ -63,13 +63,6 @@ class RewardedAction internal constructor(
     /** The action ran since the dialog last opened: one opening runs it at most once (plan T-042). */
     private var grantedThisOpening = false
 
-    /**
-     * The ad of this action covered the screen since the dialog last opened. [RewardedOutcome.Granted] counts as
-     * watched only after it: the rewarded turns also give Granted with no ad, when the switch or the consent gate
-     * closes between the opening and "Watch ad" (issue #608).
-     */
-    private var adOnScreenThisOpening = false
-
     /** True while the dialog shows: asking, or after "Watch ad" until the ad covers the screen. */
     val dialogVisible: Boolean get() = phase.value != RewardedDialogPhase.HIDDEN
 
@@ -96,7 +89,6 @@ class RewardedAction internal constructor(
             } else if (!dialogVisible) {
                 phase.value = RewardedDialogPhase.ASKING
                 grantedThisOpening = false
-                adOnScreenThisOpening = false
                 callbacks.value.onDialogEvent(DIALOG_SHOW)
             }
         }
@@ -130,13 +122,11 @@ class RewardedAction internal constructor(
     /** One handler for every "Watch ad" of this action: the controller counts repeated taps as one caller. */
     private val onOutcome: (RewardedOutcome) -> Unit = { outcome ->
         when (outcome) {
-            RewardedOutcome.OnScreen -> {
-                adOnScreenThisOpening = true
+            RewardedOutcome.OnScreen -> closeAfterWatch()
+            is RewardedOutcome.Granted -> {
                 closeAfterWatch()
-            }
-            RewardedOutcome.Granted -> {
-                closeAfterWatch()
-                grantOnce(adWatched = adOnScreenThisOpening)
+                // Watched only for the reward of the SDK; the turns also grant with no ad (issue #608).
+                grantOnce(adWatched = outcome.byAd)
             }
             is RewardedOutcome.NoAd -> {
                 closeAfterWatch()
@@ -199,11 +189,11 @@ internal class RewardedActionCallbacks(
  * placement for the next taps, and the placement must be staging only, else this throws [IllegalArgumentException]
  * when composed. A feature declares its policy on the placement line and leaves it null.
  *
- * [onGrantedResult], when given, tells how each grant came (issue #608): `adWatched` is true only when the SDK
- * reported the reward of the ad shown for this opening of the dialog; false when the action was let through with no
- * ad (`is_show_ads` or `is_show_<code>` off, ad removal, the consent gate closed, the no-ad policy of the placement,
- * no ads controller). It runs right before [onGranted], once per grant, on the main thread. Record the event "unlocked
- * by an ad" there, not by reading whether a full-screen ad shows.
+ * [onGrantedResult], when given, tells how each grant came (issue #608): `adWatched` is true only when the grant is
+ * the reward the SDK reported for the rewarded ad; false when the action was let through with no ad (`is_show_ads` or
+ * `is_show_<code>` off, ad removal, the consent gate closed, the no-ad policy of the placement, no ads controller or
+ * no activity). It runs right before [onGranted], once per grant, on the main thread. Record the event "unlocked by an
+ * ad" there, not by reading whether a full-screen ad shows.
  */
 @Composable
 fun rememberRewardedAction(
