@@ -6,7 +6,7 @@ Tài liệu này chỉ có trong repo dự án mẫu. Script khởi tạo không
 
 App clone: làm bước khảo sát app mẫu trước (`docs/ops/clone-study.md`); tên và tên gói lấy từ bản đề xuất đã được duyệt.
 
-- Tên gói của app, cũng là `applicationId`, ví dụ `com.vglstudio.notes`. Sau khi phát hành lên Google Play thì không đổi được.
+- Tên gói của app, cũng là `applicationId`, ví dụ `com.vglstudio.notes`. Sau khi phát hành lên Google Play thì không đổi được. Script dùng một tên cho `applicationId`, gói Kotlin, `namespace` và `package=` của `docs/template-sync.txt`. Cần đổi tên gói sau khi tạo app (trước bản phát hành đầu tiên) thì theo `docs/ops/to-app.md`, mục 8.
 - Tên app hiển thị cho người dùng.
 - Một thư mục staging riêng của app trên R2, có địa chỉ công khai https.
 

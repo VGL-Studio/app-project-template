@@ -6425,6 +6425,39 @@ expect "token-usage: a subagent whose brief has a Task line counts for that task
   "$(grep -c '^| T-031 | M | 2k | 1k | 0.6x | 1 |' "$work/tokens-brief.out")"
 expect "token-usage: a task named in passing and the main session stay shared" 1 \
   "$(grep -c '^| Chung (ngoài task) | - | - | 2k | - | 2 |' "$work/tokens-brief.out")"
+# In a session opened by a routine, a subagent transcript starts with a user message the environment injects
+# ("[SCHEDULED TASK ..."); the brief with the Task line is the next user message. Only the brief is read: a later
+# user message or a tool result naming a task is not the brief.
+mkdir -p "$work/projects-routine/p/s/subagents"
+scheduled_line() {
+  printf '{"type":"user","message":{"role":"user","content":"[SCHEDULED TASK run-tasks] Run the tasks of the run list.\\nPlan: y"}}\n'
+}
+{
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":"Plan: x\\nTask: T-031\\nWorktree: ../task-T-031"}}\n'
+  usage_line s1 claude/RUN-20261018-01-report 2026-10-18T01:12:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-1.jsonl"
+{ # The brief as the first user message still counts.
+  printf '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Plan: x\\nTask: T-031"}]}}\n'
+  usage_line s2 claude/RUN-20261018-01-report 2026-10-18T01:13:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-2.jsonl"
+{ # A third user message with a Task line is not the brief.
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":"Review the run list."}}\n'
+  printf '{"type":"user","message":{"role":"user","content":"Plan: z\\nTask: T-999"}}\n'
+  usage_line s3 claude/RUN-20261018-01-report 2026-10-18T01:14:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-3.jsonl"
+{ # A tool result with a Task line is not the brief.
+  scheduled_line
+  printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"Task: T-999"},{"type":"text","text":"Task: T-999"}]}}\n'
+  usage_line s4 claude/RUN-20261018-01-report 2026-10-18T01:15:00Z 90
+} > "$work/projects-routine/p/s/subagents/agent-4.jsonl"
+TOKEN_USAGE_ROOT="$tokens" TOKEN_USAGE_PROJECTS_DIR="$work/projects-routine" python3 -I scripts/token-usage.py report \
+  --since 2026-10-18T00:00:00Z > "$work/tokens-routine.out"
+expect "token-usage: a brief after an injected [SCHEDULED TASK message counts for its task" 1 \
+  "$(grep -c '^| T-031 | M | 2k | 2k | 1.2x | 2 |' "$work/tokens-routine.out")"
+expect "token-usage: a later user message or a tool result naming a task is not the brief" "0 1" \
+  "$(grep -c '^| T-999 ' "$work/tokens-routine.out") $(grep -c '^| Chung (ngoài task) | - | - | 2k | - | 2 |' "$work/tokens-routine.out")"
 expect "token-usage: no transcripts is not a failure" 0 \
   "$(TOKEN_USAGE_ROOT="$tokens" TOKEN_USAGE_PROJECTS_DIR="$work/none" python3 -I scripts/token-usage.py report > /dev/null; echo $?)"
 expect "token-usage: estimate falls back to the starting value" 1 \
