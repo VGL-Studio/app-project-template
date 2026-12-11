@@ -6,14 +6,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What one caller of a rewarded turn gets (R-02 to R-04): [OnScreen] when the ad covers the screen (the dialog
- * closes), [Granted] when the SDK reports the reward (the action runs), [NoAd] when no ad could be shown, with whether
- * it was the network ([NoAd.network], R-03) and whether the policy of the placement lets the action run
- * ([NoAd.granted], MC-05). Closing the ad before the reward gives nothing (R-04).
+ * closes), [Granted] when the action runs ([Granted.byAd]: by the reward of the SDK or let through with no ad), [NoAd]
+ * when no ad could be shown, with whether it was the network ([NoAd.network], R-03) and whether the policy of the
+ * placement lets the action run ([NoAd.granted], MC-05). Closing the ad before the reward gives nothing (R-04).
  */
 internal sealed interface RewardedOutcome {
     data object OnScreen : RewardedOutcome
 
-    data object Granted : RewardedOutcome
+    /**
+     * The action runs. [byAd] is true only for the reward of the SDK; false when the placement lets the action through
+     * with no ad: switched off, or the consent gate closed (MC-05, issue #608).
+     */
+    data class Granted(val byAd: Boolean) : RewardedOutcome
 
     data class NoAd(val network: Boolean, val granted: Boolean) : RewardedOutcome
 }
@@ -276,13 +280,13 @@ internal class RewardedTurns(private val port: RewardedPort, private val logger:
         when (step) {
             DecisionStep.SWITCHED_OFF -> {
                 logger.info(TAG, "Rewarded $code granted: switched off")
-                endDecision(declaration, decision, RewardedOutcome.Granted)
+                endDecision(declaration, decision, RewardedOutcome.Granted(byAd = false))
             }
             DecisionStep.CONSENT_CLOSED -> {
                 // A closed consent gate counts as switched off; no opportunity. Reached when the gate was read closed,
                 // and when the wait timed out at the switch while the gate was closed (MC-05, T-048).
                 logger.info(TAG, "Rewarded $code granted: consent gate closed")
-                endDecision(declaration, decision, RewardedOutcome.Granted)
+                endDecision(declaration, decision, RewardedOutcome.Granted(byAd = false))
             }
             DecisionStep.NO_AD, null -> {
                 // Timed out while the switch was awaited and the consent gate was open (a closed gate ends above,
@@ -364,7 +368,7 @@ internal class RewardedTurns(private val port: RewardedPort, private val logger:
         heldOutcomes.forEach { outcome ->
             when (outcome) {
                 RewardedOutcome.OnScreen -> if (!firstJoinedToo) first.onOutcome(outcome)
-                RewardedOutcome.Granted -> turn.callers.last()(outcome)
+                is RewardedOutcome.Granted -> turn.callers.last()(outcome)
                 is RewardedOutcome.NoAd -> first.onOutcome(outcome)
             }
         }
@@ -451,7 +455,7 @@ internal class RewardedTurns(private val port: RewardedPort, private val logger:
         turn.rewarded = true
         port.recordReward(declaration)
         logger.info(TAG, "Rewarded ${declaration.code} reward")
-        turn.callers.last()(RewardedOutcome.Granted)
+        turn.callers.last()(RewardedOutcome.Granted(byAd = true))
     }
 
     /** The ad closed: the turn ends; closed before the reward gives nothing (R-04). */

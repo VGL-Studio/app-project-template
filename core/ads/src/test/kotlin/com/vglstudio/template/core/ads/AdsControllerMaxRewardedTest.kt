@@ -185,11 +185,11 @@ class AdsControllerMaxRewardedTest {
         // R-02: the reward in the reward callback, before the close.
         maxAd.emitRewarded()
         idle()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(1, metrics.events.filterIsInstance<AdMetricEvent.RewardEarned>().size)
         maxAd.emitHidden()
         idle()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         assertEquals(
             listOf(AdMetricEvent.Opportunity("REWARDED", "gallery_rw_action", "shown", "ready")),
             opportunities(),
@@ -383,7 +383,7 @@ class AdsControllerMaxRewardedTest {
         controller.closeConsentGateForTest()
         idle()
         tap()
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = false)), outcomes)
         assertTrue(opportunities().isEmpty())
         assertEquals(0, maxAd.showCount)
     }
@@ -513,13 +513,13 @@ class AdsControllerMaxRewardedTest {
         idle()
         maxAd.emitRewarded()
         idle()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), second)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), second)
         assertEquals(listOf(RewardedOutcome.OnScreen), first)
         assertEquals(1, metrics.events.filterIsInstance<AdMetricEvent.RewardEarned>().size)
         maxAd.emitHidden()
         idleFor(2_100)
         assertEquals(2, maxAd.loadCount)
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), second)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), second)
     }
 
     // R-05
@@ -617,7 +617,7 @@ class AdsControllerMaxRewardedTest {
         assertTrue(first.isEmpty())
         assertTrue(second.isEmpty())
         admob.earnReward()
-        assertEquals(listOf(RewardedOutcome.Granted), second)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = true)), second)
         val sent = rewardedRequested.size
         admob.callback!!.onAdDismissedFullScreenContent()
         idleFor(2_100)

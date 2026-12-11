@@ -74,7 +74,7 @@ class RewardedAction internal constructor(
     fun start() {
         if (dialogVisible || waitingForSwitch) return
         if (enabled == null) {
-            callbacks.value.onGranted()
+            grant(adWatched = false)
             return
         }
         waitingForSwitch = true
@@ -85,7 +85,7 @@ class RewardedAction internal constructor(
                 waitingForSwitch = false
             }
             if (!on) {
-                callbacks.value.onGranted()
+                grant(adWatched = false)
             } else if (!dialogVisible) {
                 phase.value = RewardedDialogPhase.ASKING
                 grantedThisOpening = false
@@ -123,14 +123,15 @@ class RewardedAction internal constructor(
     private val onOutcome: (RewardedOutcome) -> Unit = { outcome ->
         when (outcome) {
             RewardedOutcome.OnScreen -> closeAfterWatch()
-            RewardedOutcome.Granted -> {
+            is RewardedOutcome.Granted -> {
                 closeAfterWatch()
-                grantOnce()
+                // Watched only for the reward of the SDK; the turns also grant with no ad (issue #608).
+                grantOnce(adWatched = outcome.byAd)
             }
             is RewardedOutcome.NoAd -> {
                 closeAfterWatch()
                 when {
-                    outcome.granted -> grantOnce()
+                    outcome.granted -> grantOnce(adWatched = false)
                     // R-03: only a network failure that blocks the action is reported (question 10).
                     outcome.network -> callbacks.value.notifyNoConnection()
                 }
@@ -138,10 +139,17 @@ class RewardedAction internal constructor(
         }
     }
 
-    private fun grantOnce() {
+    private fun grantOnce(adWatched: Boolean) {
         if (grantedThisOpening) return
         grantedThisOpening = true
-        callbacks.value.onGranted()
+        grant(adWatched)
+    }
+
+    /** One grant: `onGrantedResult` first, then `onGranted`, each once. */
+    private fun grant(adWatched: Boolean) {
+        val current = callbacks.value
+        current.onGrantedResult?.invoke(adWatched)
+        current.onGranted()
     }
 
     private fun closeAfterWatch() {
@@ -158,6 +166,7 @@ internal class RewardedActionCallbacks(
     val onDialogEvent: (String) -> Unit,
     val onGranted: () -> Unit,
     val notifyNoConnection: () -> Unit,
+    val onGrantedResult: ((adWatched: Boolean) -> Unit)? = null,
 )
 
 /**
@@ -179,13 +188,21 @@ internal class RewardedActionCallbacks(
  * [noAdPolicyOverride] is for the staging ad gallery only (plan T-036): non-null, it replaces the policy of the
  * placement for the next taps, and the placement must be staging only, else this throws [IllegalArgumentException]
  * when composed. A feature declares its policy on the placement line and leaves it null.
+ *
+ * [onGrantedResult], when given, tells how each grant came (issue #608): `adWatched` is true only when the grant is
+ * the reward the SDK reported for the rewarded ad; false when the action was let through with no ad (`is_show_ads` or
+ * `is_show_<code>` off, ad removal, the consent gate closed, the no-ad policy of the placement, no ads controller or
+ * no activity). It runs right before [onGranted], once per grant, on the main thread. Record the event "unlocked by an
+ * ad" there, not by reading whether a full-screen ad shows.
  */
 @Composable
 fun rememberRewardedAction(
     placement: AdPlacement,
     onGranted: () -> Unit,
     noAdPolicyOverride: RewardedNoAdPolicy? = null,
-): RewardedAction = rememberRewardedActionOf(placement, placement.declaration, onGranted, noAdPolicyOverride)
+    onGrantedResult: ((adWatched: Boolean) -> Unit)? = null,
+): RewardedAction =
+    rememberRewardedActionOf(placement, placement.declaration, onGranted, noAdPolicyOverride, onGrantedResult)
 
 /**
  * [rememberRewardedAction] with the declaration whose policy applies given apart from [placement], so tests can pass
@@ -197,6 +214,7 @@ internal fun rememberRewardedActionOf(
     declaration: AdPlacementDeclaration,
     onGranted: () -> Unit,
     noAdPolicyOverride: RewardedNoAdPolicy?,
+    onGrantedResult: ((adWatched: Boolean) -> Unit)? = null,
 ): RewardedAction {
     require(placement.format == AdFormat.REWARDED) { "${placement.key} is not a rewarded placement" }
     val policy = rewardedPolicyOf(declaration, noAdPolicyOverride)
@@ -211,6 +229,7 @@ internal fun rememberRewardedActionOf(
             onDialogEvent = {},
             onGranted = onGranted,
             notify = {},
+            onGrantedResult = onGrantedResult,
         )
     }
     val switch = remember(ads, placement) { ads.rewardedSwitch(placement) }
@@ -221,6 +240,7 @@ internal fun rememberRewardedActionOf(
         onDialogEvent = { ads.recordRewardDialog(placement, it) },
         onGranted = onGranted,
         notify = { showRewardedNotice(context, it) },
+        onGrantedResult = onGrantedResult,
     )
 }
 
@@ -269,6 +289,7 @@ internal fun rememberRewardedActionWith(
     onDialogEvent: (String) -> Unit,
     onGranted: () -> Unit,
     notify: (String) -> Unit,
+    onGrantedResult: ((adWatched: Boolean) -> Unit)? = null,
 ): RewardedAction {
     val scope = rememberCoroutineScope()
     val phase = rememberSaveable(placement, saver = PhaseSaver) { mutableStateOf(RewardedDialogPhase.HIDDEN) }
@@ -279,6 +300,7 @@ internal fun rememberRewardedActionWith(
             onDialogEvent = onDialogEvent,
             onGranted = onGranted,
             notifyNoConnection = { notify(noConnection) },
+            onGrantedResult = onGrantedResult,
         ),
     )
     return remember(placement, enabled, scope) { RewardedAction(scope, phase, enabled, callbacks) }

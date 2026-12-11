@@ -472,10 +472,10 @@ class AdsControllerHostTest {
         assertTrue(controller.fullScreenAdShowing.value)
         assertTrue(outcomes.isEmpty())
         fake.earnReward()
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = true)), outcomes)
         fake.callback!!.onAdDismissedFullScreenContent()
         assertFalse(controller.fullScreenAdShowing.value)
-        assertEquals(listOf(RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.Granted(byAd = true)), outcomes)
     }
 
     @Test
@@ -499,12 +499,12 @@ class AdsControllerHostTest {
         assertTrue(controller.fullScreenAdShowing.value)
         assertFalse(logger.entries.any { it.message.contains("stuck") })
         fake.earnReward()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
         fake.callback!!.onAdDismissedFullScreenContent()
         assertFalse(controller.fullScreenAdShowing.value)
         host.start().resume()
         idle()
-        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted), outcomes)
+        assertEquals(listOf(RewardedOutcome.OnScreen, RewardedOutcome.Granted(byAd = true)), outcomes)
     }
 }
 
