@@ -1007,10 +1007,11 @@ class RewardedActionTest {
         val fake = FakeRewardedAd()
         composeRule.runOnUiThread { controller.putLoadedRewardedForTest(AdPlacement.GALLERY_RW_ACTION, fake) }
         setRealContent(controller)
+        resumeAgain()
         start()
 
         tapWatch()
-        assertEquals(1, fake.shows)
+        assertEquals(logger.entries.map { it.message }.toString(), 1, fake.shows)
         composeRule.runOnUiThread { fake.callback!!.onAdShowedFullScreenContent() }
         composeRule.waitForIdle()
         assertTrue(grantCalls.isEmpty())
@@ -1032,10 +1033,14 @@ class RewardedActionTest {
         val fake = FakeRewardedAd()
         composeRule.runOnUiThread { controller.putLoadedRewardedForTest(AdPlacement.GALLERY_RW_ACTION, fake) }
         setRealContent(controller)
+        resumeAgain()
         start()
         tapWatch()
-        assertEquals(1, fake.shows)
-        back()
+        assertEquals(logger.entries.map { it.message }.toString(), 1, fake.shows)
+        // The back button of the dialog (dismiss) while the ad is on its way.
+        composeRule.runOnIdle { action!!.dismiss() }
+        composeRule.waitForIdle()
+        assertEquals(0, cards())
         start()
         assertEquals(1, cards())
 
@@ -1149,6 +1154,16 @@ class RewardedActionTest {
 
     private fun adFreeStatus(flow: StateFlow<Boolean>): AdFreeStatus = object : AdFreeStatus {
         override val adFree = flow
+    }
+
+    /**
+     * Pauses and resumes the activity, so the tracker of a controller started after it sees it resumed and the
+     * controller can show a full-screen ad on it.
+     */
+    private fun resumeAgain() {
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
     }
 
     /** Starts [controller] so its metrics read the remote switches, as in the app (T-063). */
